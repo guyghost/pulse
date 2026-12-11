@@ -46,6 +46,7 @@
   },
   "simple-git-hooks": {
     "pre-commit": "pnpm lint-staged",
+    "commit-msg": "node scripts/check-commit-msg.mjs \"$1\"",
     "pre-push": "pnpm ci:check"
   },
   "lint-staged": {

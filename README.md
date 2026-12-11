@@ -224,11 +224,7 @@ apps/extension/store-assets/
 
 ## Contributing
 
-- **Conventional commits** : `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`
-- **FC&IS strict** : jamais d'import shell depuis core
-- **Svelte 5 only** : runes, pas de stores, pas de Svelte 4
-- **TypeScript strict** : pas de `any`
-- **Tests** : toute feature core a ses tests purs (sans mocks)
+- Règles d'architecture, de style, de langues et de commits : [`AGENTS.md`](./AGENTS.md) — elles sont appliquées par ESLint, le compilateur Svelte et `tsc`.
 - **Guide contributeur** : [`.github/CONTRIBUTING.md`](./.github/CONTRIBUTING.md)
 
 ## License
