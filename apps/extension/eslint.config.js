@@ -13,6 +13,19 @@ import tseslint from 'typescript-eslint';
 import svelte from 'eslint-plugin-svelte';
 import globals from 'globals';
 
+/** Imports that only exist for legacy (pre-runes) Svelte. */
+const LEGACY_SVELTE_IMPORTS = [
+  {
+    name: 'svelte/store',
+    message: 'Use Svelte 5 $state runes for state management, not legacy svelte stores.',
+  },
+  {
+    name: 'svelte',
+    importNames: ['createEventDispatcher'],
+    message: 'Use callback props ($props) instead of createEventDispatcher().',
+  },
+];
+
 export default tseslint.config(
   // ─── Global ignores ──────────────────────────────────────────────────
   {
@@ -111,25 +124,169 @@ export default tseslint.config(
     },
   },
 
-  // ─── Architecture: Core/Shell boundary enforcement ───────────────────
+  // ─── Svelte 5 runes only ─────────────────────────────────────────────
+  // `compilerOptions.runes: true` (vite.config.ts / vitest.config.ts) turns
+  // `export let`, `$:`, `$$props`/`$$restProps` and `$store` references into
+  // compile errors. ESLint covers what the compiler only deprecates.
   {
     files: ['**/*.ts', '**/*.svelte'],
+    rules: {
+      'no-restricted-imports': ['error', { paths: LEGACY_SVELTE_IMPORTS }],
+    },
+  },
+  {
+    files: ['**/*.svelte'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'SvelteDirective[kind="EventHandler"]',
+          message:
+            'Use an event attribute (onclick={handler}); on: directives are legacy Svelte 4 syntax.',
+        },
+        {
+          selector: 'SvelteSlotElement, SvelteElement[name.name="slot"]',
+          message: 'Use a snippet prop with {@render ...}; <slot> is legacy Svelte 4 syntax.',
+        },
+      ],
+    },
+  },
+
+  // ─── Architecture: Functional Core / Imperative Shell ────────────────
+  // `src/lib/core/` decides, `src/lib/shell/` acts. Core is pure: no I/O, no
+  // async, no clock, no randomness, no console — anything unpredictable
+  // (`now`, ids) arrives as a parameter.
+  {
+    files: ['src/lib/core/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
         {
-          paths: [
-            {
-              name: 'svelte/store',
-              message: 'Use Svelte 5 $state runes for state management, not legacy svelte stores.',
-            },
-          ],
+          paths: LEGACY_SVELTE_IMPORTS,
           patterns: [
             {
-              group: ['**/shell/**'],
-              importNames: ['*'],
+              group: [
+                '**/shell/**',
+                '**/state/**',
+                '**/ui/**',
+                '**/background/**',
+                '**/sidepanel/**',
+              ],
               message:
-                'Core modules MUST NOT import from shell. Shell calls Core, never the reverse.',
+                'Core is pure and knows nothing about the shell: shell, state, ui and entry points import core, never the reverse.',
+            },
+          ],
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        {
+          name: 'fetch',
+          message: 'Core is pure: no network I/O. Fetch in the shell and pass the data in.',
+        },
+        { name: 'indexedDB', message: 'Core is pure: no IndexedDB. Read and write in the shell.' },
+        { name: 'chrome', message: 'Core is pure: no chrome.* API. Call it from the shell.' },
+        { name: 'localStorage', message: 'Core is pure: no storage I/O. Persist in the shell.' },
+        { name: 'sessionStorage', message: 'Core is pure: no storage I/O. Persist in the shell.' },
+        {
+          name: 'crypto',
+          message: 'Core is pure: no crypto. Generate ids in the shell and pass them in.',
+        },
+        { name: 'Promise', message: 'Core is synchronous: return a Result instead of a Promise.' },
+      ],
+      'no-restricted-properties': [
+        'error',
+        ...['Date', 'performance'].map((object) => ({
+          object,
+          property: 'now',
+          message: 'Core never reads the clock: inject `now` from the shell.',
+        })),
+        {
+          object: 'Math',
+          property: 'random',
+          message: 'Core is deterministic: inject random values from the shell.',
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'NewExpression[callee.name="Date"][arguments.length=0]',
+          message: 'Core never reads the clock: inject `now` from the shell.',
+        },
+        ...['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression'].map((type) => ({
+          selector: `${type}[async=true]`,
+          message: 'Core is synchronous: async functions belong to the shell.',
+        })),
+        {
+          selector: 'AwaitExpression',
+          message: 'Core is synchronous: await belongs to the shell.',
+        },
+        {
+          selector: 'MemberExpression[object.name="console"]',
+          message: 'Core never logs: return a Result and let the shell decide what to report.',
+        },
+      ],
+    },
+  },
+
+  // ─── Extension contexts: the side panel never calls chrome.* itself ──
+  // UI components, state modules and the side panel send typed messages
+  // through `$lib/shell/messaging/bridge`; the service worker owns storage,
+  // cookies and messaging. `shell-boot.ts` runs before the bundle loads and
+  // may only message the service worker.
+  {
+    files: [
+      'src/ui/**/*.ts',
+      'src/ui/**/*.svelte',
+      'src/lib/state/**/*.ts',
+      'src/sidepanel/**/*.ts',
+      'src/sidepanel/**/*.svelte',
+    ],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        {
+          name: 'chrome',
+          message:
+            'The side panel never calls chrome.* directly: send a typed bridge message and let the service worker do it.',
+        },
+        {
+          name: 'indexedDB',
+          message:
+            'The side panel never opens IndexedDB: ask the service worker through the typed bridge.',
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/sidepanel/shell-boot.ts'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        {
+          name: 'indexedDB',
+          message:
+            'The side panel never opens IndexedDB: ask the service worker through the typed bridge.',
+        },
+      ],
+    },
+  },
+
+  // ─── AI: the model SDK stays inside the AI shell modules ─────────────
+  // Everything else goes through `src/lib/shell/ai/` (capabilities, caches,
+  // workers). Extend that facade instead of importing the SDK elsewhere.
+  {
+    files: ['src/**/*.ts', 'src/**/*.svelte'],
+    ignores: ['src/lib/shell/ai/**'],
+    plugins: { '@typescript-eslint': tseslint.plugin },
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^ai$|^@ai-sdk/',
+              message: 'Import the AI SDK only from src/lib/shell/ai/; use its facade elsewhere.',
             },
           ],
         },
