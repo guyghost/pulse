@@ -14,7 +14,7 @@ const REVIEWED_ACTION_PINS = new Map([
   // (SHA matches the pin already used by release.yml).
   ['actions/checkout', '3d3c42e5aac5ba805825da76410c181273ba90b1'],
   // v7.1.0 — reviewed supply-chain refresh (supersedes dependabot PR #444).
-  ['actions/setup-node', '949feb2413d6458794dcd2491c4babbbce0c15c1'],
+  ['actions/setup-node', '8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'],
   // v7.1.0 — reviewed supply-chain refresh (supersedes dependabot PR #453).
   ['actions/setup-python', '6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'],
   // v6.1.1 — reviewed from dependabot PR #468; the release includes a guard
