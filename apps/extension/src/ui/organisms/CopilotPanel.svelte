@@ -362,9 +362,9 @@
                 <p class="text-caption font-medium text-text-primary">
                   {artifactLabels[artifact.kind]}
                 </p>
-                <span class="text-caption text-text-subtle"
-                  >{approvedAt(artifact.approvedAtMs)}</span
-                >
+                <span class="text-caption text-text-subtle">
+                  {approvedAt(artifact.approvedAtMs)}
+                </span>
               </div>
               <p class="mt-2 whitespace-pre-wrap text-meta leading-5 text-text-primary">
                 {artifact.draft}
@@ -675,29 +675,37 @@
               type="button"
               class="rounded-lg bg-blueprint-blue-strong px-3 py-2 text-meta font-medium text-white disabled:opacity-50"
               onclick={() => store.reviewJob('accept')}
-              disabled={store.action !== null || !hasCompleteGroundedDraft}>Conserver</button
+              disabled={store.action !== null || !hasCompleteGroundedDraft}
             >
+              Conserver
+            </button>
             <button
               type="button"
               class="rounded-lg border border-border-light bg-surface-white px-3 py-2 text-meta font-medium text-text-primary disabled:opacity-50"
               onclick={() => store.reviewJob('reject')}
-              disabled={store.action !== null}>Écarter</button
+              disabled={store.action !== null}
             >
+              Écarter
+            </button>
           {:else if pollingStatuses.has(store.job.status) && store.job.jobId}
             <button
               type="button"
               class="rounded-lg border border-border-light bg-surface-white px-3 py-2 text-meta font-medium text-text-primary disabled:opacity-50"
               onclick={() => store.cancelJob()}
-              disabled={store.action !== null}>Annuler le job</button
+              disabled={store.action !== null}
             >
+              Annuler le job
+            </button>
           {/if}
           {#if store.job.status === 'failed'}
             <button
               type="button"
               class="rounded-lg border border-border-light bg-surface-white px-3 py-2 text-meta font-medium text-blueprint-blue disabled:opacity-50"
               onclick={() => store.refreshJob()}
-              disabled={store.action !== null}>Vérifier maintenant</button
+              disabled={store.action !== null}
             >
+              Vérifier maintenant
+            </button>
           {/if}
         </div>
       </div>
@@ -724,22 +732,28 @@
             <button
               type="button"
               class="text-meta text-text-subtle"
-              onclick={() => (deleteConfirmation = false)}>Annuler</button
+              onclick={() => (deleteConfirmation = false)}
             >
+              Annuler
+            </button>
             <button
               type="button"
               class="text-meta font-medium text-status-red-text disabled:opacity-50"
               onclick={() => store.deleteDossier()}
-              disabled={store.action !== null}>Confirmer</button
+              disabled={store.action !== null}
             >
+              Confirmer
+            </button>
           </div>
         </div>
       {:else}
         <button
           type="button"
           class="text-caption font-medium text-text-subtle hover:text-status-red-text"
-          onclick={() => (deleteConfirmation = true)}>Supprimer le dossier Copilot</button
+          onclick={() => (deleteConfirmation = true)}
         >
+          Supprimer le dossier Copilot
+        </button>
       {/if}
     </div>
   {/if}

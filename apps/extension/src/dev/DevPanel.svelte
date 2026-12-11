@@ -256,9 +256,9 @@
 
       <div>
         <div class="flex items-center justify-between gap-2">
-          <span class="text-micro uppercase font-bold text-text-secondary tracking-wider"
-            >Feed State</span
-          >
+          <span class="text-micro uppercase font-bold text-text-secondary tracking-wider">
+            Feed State
+          </span>
           <span class="text-micro text-text-muted">Simuler une situation visible</span>
         </div>
         <div class="grid grid-cols-2 gap-1 mt-1 sm:flex">
@@ -276,9 +276,9 @@
       </div>
 
       <div>
-        <span class="text-micro uppercase font-bold text-text-secondary tracking-wider"
-          >Volume de missions</span
-        >
+        <span class="text-micro uppercase font-bold text-text-secondary tracking-wider">
+          Volume de missions
+        </span>
         <div class="flex items-center gap-2 mt-1">
           <input
             type="range"
@@ -287,8 +287,9 @@
             bind:value={missionCount}
             class="flex-1 accent-blueprint-blue"
           />
-          <span class="text-meta font-mono text-text-secondary w-10 text-right">{missionCount}</span
-          >
+          <span class="text-meta font-mono text-text-secondary w-10 text-right">
+            {missionCount}
+          </span>
           <button
             class="rounded-lg border border-blueprint-blue/25 bg-blueprint-blue/8 px-2 py-1.5 text-caption font-semibold text-blueprint-blue transition-colors hover:bg-blueprint-blue/12"
             onclick={() => onInjectMissions?.(missionCount)}
@@ -303,9 +304,9 @@
       </div>
 
       <div>
-        <span class="text-micro uppercase font-bold text-text-secondary tracking-wider"
-          >Onboarding</span
-        >
+        <span class="text-micro uppercase font-bold text-text-secondary tracking-wider">
+          Onboarding
+        </span>
         <div class="mt-1">
           <button
             class="rounded-lg border border-border-light bg-surface-white px-2 py-1.5 text-caption font-medium text-text-secondary transition-colors hover:bg-subtle-gray hover:text-text-primary"
@@ -331,9 +332,9 @@
       </div>
 
       <div>
-        <span class="text-micro uppercase font-bold text-text-secondary tracking-wider"
-          >QA Seed</span
-        >
+        <span class="text-micro uppercase font-bold text-text-secondary tracking-wider">
+          QA Seed
+        </span>
         <div class="mt-1">
           <button
             class="w-full rounded-lg border border-status-violet/25 bg-status-violet/8 px-2 py-1.5 text-caption font-semibold text-status-violet transition-colors hover:bg-status-violet/12"
@@ -350,9 +351,9 @@
 
       <div>
         <div class="flex items-center justify-between gap-2">
-          <span class="text-micro uppercase font-bold text-text-secondary tracking-wider"
-            >Premium</span
-          >
+          <span class="text-micro uppercase font-bold text-text-secondary tracking-wider">
+            Premium
+          </span>
           <span class="text-micro text-text-muted">Scénario : {premiumScenario}</span>
         </div>
         <div class="grid grid-cols-3 gap-1 mt-1">
@@ -397,9 +398,9 @@
 
       <div>
         <div class="flex items-center justify-between gap-2">
-          <span class="text-micro uppercase font-bold text-text-secondary tracking-wider"
-            >Surface Flags</span
-          >
+          <span class="text-micro uppercase font-bold text-text-secondary tracking-wider">
+            Surface Flags
+          </span>
           <span class="text-micro text-text-muted">Onglets &amp; features au lancement</span>
         </div>
         <div class="mt-1 flex flex-wrap gap-1">
@@ -447,9 +448,9 @@
         <!-- Main Tab Content -->
         <div>
           <div class="flex items-center justify-between gap-2">
-            <span class="text-micro uppercase font-bold text-text-secondary tracking-wider"
-              >Bridge Logs</span
-            >
+            <span class="text-micro uppercase font-bold text-text-secondary tracking-wider">
+              Bridge Logs
+            </span>
             <span class="text-micro text-text-muted">Timeline des messages runtime</span>
           </div>
           <div
@@ -466,8 +467,10 @@
                   <span
                     class={log.direction === '\u2192'
                       ? 'text-blueprint-blue'
-                      : 'text-blueprint-blue'}>{log.direction}</span
+                      : 'text-blueprint-blue'}
                   >
+                    {log.direction}
+                  </span>
                   <span class="text-text-primary">{log.type}</span>
                   <span class="text-text-secondary truncate">{log.summary}</span>
                 </div>
@@ -497,9 +500,9 @@
           </div>
 
           <div>
-            <span class="text-micro uppercase font-bold text-text-secondary tracking-wider"
-              >Actions</span
-            >
+            <span class="text-micro uppercase font-bold text-text-secondary tracking-wider">
+              Actions
+            </span>
             <div class="flex gap-2 mt-1">
               <button
                 class="flex-1 rounded-lg border border-blueprint-blue/25 bg-blueprint-blue/8 px-2 py-1.5 text-caption font-medium text-blueprint-blue transition-colors hover:bg-blueprint-blue/12"
@@ -523,9 +526,9 @@
           </div>
 
           <div>
-            <span class="text-micro uppercase font-bold text-text-secondary tracking-wider"
-              >Cache local</span
-            >
+            <span class="text-micro uppercase font-bold text-text-secondary tracking-wider">
+              Cache local
+            </span>
             <div class="mt-1">
               <button
                 class="rounded-lg border border-border-light bg-surface-white px-2 py-1.5 text-caption font-medium text-text-secondary transition-colors hover:bg-subtle-gray hover:text-text-primary"

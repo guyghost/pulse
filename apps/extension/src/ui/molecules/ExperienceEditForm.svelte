@@ -160,9 +160,9 @@
         aria-describedby={titleError ? 'experience-title-error' : undefined}
       />
       {#if titleError}
-        <span id="experience-title-error" class="text-caption text-status-red-text"
-          >{titleError}</span
-        >
+        <span id="experience-title-error" class="text-caption text-status-red-text">
+          {titleError}
+        </span>
       {/if}
     </label>
     <label class="flex flex-col gap-1">
@@ -178,9 +178,9 @@
         aria-describedby={companyError ? 'experience-company-error' : undefined}
       />
       {#if companyError}
-        <span id="experience-company-error" class="text-caption text-status-red-text"
-          >{companyError}</span
-        >
+        <span id="experience-company-error" class="text-caption text-status-red-text">
+          {companyError}
+        </span>
       {/if}
     </label>
     <label class="flex flex-col gap-1">
@@ -207,9 +207,9 @@
         aria-describedby={startDateError ? 'experience-start-date-error' : undefined}
       />
       {#if startDateError}
-        <span id="experience-start-date-error" class="text-caption text-status-red-text"
-          >{startDateError}</span
-        >
+        <span id="experience-start-date-error" class="text-caption text-status-red-text">
+          {startDateError}
+        </span>
       {/if}
     </label>
     <label class="flex flex-col gap-1">
@@ -256,9 +256,9 @@
   </label>
 
   <label class="flex flex-col gap-1">
-    <span class="text-caption font-medium text-text-secondary"
-      >Compétences (séparées par des virgules)</span
-    >
+    <span class="text-caption font-medium text-text-secondary">
+      Compétences (séparées par des virgules)
+    </span>
     <input
       bind:value={skillsText}
       type="text"
@@ -275,8 +275,10 @@
         size="sm"
         onclick={handleCancel}
         disabled={isBusy}
-        data-experience-control="cancel">Annuler</Button
+        data-experience-control="cancel"
       >
+        Annuler
+      </Button>
     {/if}
     {#if typeof onSave === 'function'}
       <Button

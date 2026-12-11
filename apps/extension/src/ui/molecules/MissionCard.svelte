@@ -918,8 +918,10 @@
         onclick={(event) => {
           event.stopPropagation();
           onConfirmApplied?.();
-        }}>J’ai envoyé ma candidature</button
+        }}
       >
+        J’ai envoyé ma candidature
+      </button>
     {/if}
     {#if onFeedback}
       <div class="flex flex-wrap gap-2 pt-2" role="group" aria-label="Retour local de pertinence">
@@ -930,8 +932,10 @@
           onclick={(event) => {
             event.stopPropagation();
             onFeedback?.(feedback === 'relevant' ? null : 'relevant');
-          }}>Pertinent</button
+          }}
         >
+          Pertinent
+        </button>
         <button
           type="button"
           class="soft-ring min-h-11 rounded-lg border border-border-light px-2 text-caption"
@@ -939,16 +943,20 @@
           onclick={(event) => {
             event.stopPropagation();
             onFeedback?.(feedback === 'off-target' ? null : 'off-target');
-          }}>Hors cible</button
+          }}
         >
+          Hors cible
+        </button>
         {#if feedback}<button
             type="button"
             class="soft-ring min-h-11 px-2 text-caption"
             onclick={(event) => {
               event.stopPropagation();
               onFeedback?.(null);
-            }}>Effacer le retour</button
-          >{/if}
+            }}
+          >
+            Effacer le retour
+          </button>{/if}
       </div>
     {/if}
   {/if}

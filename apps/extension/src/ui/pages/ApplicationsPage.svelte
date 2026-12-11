@@ -582,9 +582,9 @@
   {#if loadError && data.hasSnapshot}
     <div role="alert" class="section-card rounded-xl p-4 text-meta">
       <p>{loadError} Les dernières données chargées restent affichées.</p>
-      <button class="mt-2 rounded-lg border p-2" onclick={() => loadApplications()}
-        >Réessayer</button
-      >
+      <button class="mt-2 rounded-lg border p-2" onclick={() => loadApplications()}>
+        Réessayer
+      </button>
     </div>
   {/if}
   {#if !isLoading && data.hasSnapshot}
@@ -594,10 +594,11 @@
         <button
           class="block w-full rounded-lg border border-border-light p-3 text-left text-meta"
           onclick={() => selectMission(item.mission.id)}
-          >{item.mission.title}<span class="mt-1 block text-caption text-text-subtle"
-            >{formatNextAction(item.record.nextActionAt)}</span
-          ></button
         >
+          {item.mission.title}<span class="mt-1 block text-caption text-text-subtle">
+            {formatNextAction(item.record.nextActionAt)}
+          </span>
+        </button>
       {:else}<p class="text-meta text-text-subtle">
           Aucune relance échue. Planifiez la prochaine action dans un dossier.
         </p>{/each}

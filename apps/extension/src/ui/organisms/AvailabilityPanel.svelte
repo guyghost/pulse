@@ -142,8 +142,8 @@
       <span class="font-medium">{AVAILABILITY_STATUS_LABELS[store.availability.status]}</span>
       {#if store.availability.date}
         <span class="text-text-secondary">
-          — {formatAvailabilityDate(store.availability.date)}</span
-        >
+          — {formatAvailabilityDate(store.availability.date)}
+        </span>
       {/if}
       {#if store.availability.note}
         <span class="block mt-1 text-text-secondary">{store.availability.note}</span>
@@ -189,9 +189,9 @@
             class="rounded-lg border border-border-light bg-surface-white px-3 py-2 text-body-lg text-text-primary focus:border-blueprint-blue focus:outline-none focus:ring-2 focus:ring-blueprint-blue/20"
           />
           {#if dateMissing}
-            <span class="text-caption text-status-red-text"
-              >La date est requise pour ce statut.</span
-            >
+            <span class="text-caption text-status-red-text">
+              La date est requise pour ce statut.
+            </span>
           {/if}
         </label>
       {/if}
@@ -205,9 +205,9 @@
           placeholder="Précisions : rythme, remote, foursquare…"
           class="resize-y rounded-lg border border-border-light bg-surface-white px-3 py-2 text-body-lg leading-relaxed text-text-primary placeholder:text-text-muted focus:border-blueprint-blue focus:outline-none focus:ring-2 focus:ring-blueprint-blue/20"
         ></textarea>
-        <span class="text-right text-caption text-text-subtle"
-          >{noteLen}/{AVAILABILITY_NOTE_MAX_LENGTH}</span
-        >
+        <span class="text-right text-caption text-text-subtle">
+          {noteLen}/{AVAILABILITY_NOTE_MAX_LENGTH}
+        </span>
       </label>
 
       {#if store.editError}

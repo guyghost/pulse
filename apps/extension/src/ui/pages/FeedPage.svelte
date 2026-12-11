@@ -1845,8 +1845,10 @@
           type="button"
           class="soft-ring min-h-12 shrink-0 rounded-full border border-border-light bg-surface-white px-2 text-micro"
           onclick={handleMissionFeedScanAction}
-          disabled={!page.feedPresentation.actionEnabled}>Actualiser</button
+          disabled={!page.feedPresentation.actionEnabled}
         >
+          Actualiser
+        </button>
         <Tooltip
           label={showAdvancedControls ? 'Masquer les détails' : 'Détails opérationnels'}
           description="Affiche les sources, métriques et presets du feed."

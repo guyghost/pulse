@@ -669,8 +669,10 @@
         Les alertes enregistrées sont indisponibles. <button
           type="button"
           class="underline"
-          onclick={() => void refreshPageData().catch(() => {})}>Réessayer</button
+          onclick={() => void refreshPageData().catch(() => {})}
         >
+          Réessayer
+        </button>
       </p>
     {/if}
     <AlertBuilderCard
@@ -1018,8 +1020,9 @@
                 class="mt-1 block min-h-10 underline"
                 disabled={settings.aiGatewayKeySaving}
                 onclick={() => settings.loadAiGatewayKeyStatus()}
-                >Vérifier la clé enregistrée</button
               >
+                Vérifier la clé enregistrée
+              </button>
             </p>
           {/if}
           <p class="mt-2 text-micro leading-4 text-text-subtle">
@@ -1249,9 +1252,9 @@
       <div class="rounded-lg border border-border-light bg-page-canvas px-3 py-3">
         <div class="flex items-center justify-between gap-2">
           <p class="text-meta font-medium text-text-primary">Classification — 30 derniers jours</p>
-          <span class="text-micro text-text-subtle"
-            >{settings.aiDiagnosticsSummary.scans} scans</span
-          >
+          <span class="text-micro text-text-subtle">
+            {settings.aiDiagnosticsSummary.scans} scans
+          </span>
         </div>
         {#if settings.aiDiagnosticsSummary.scans === 0}
           <p class="mt-2 text-caption text-text-subtle">

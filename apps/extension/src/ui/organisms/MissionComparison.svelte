@@ -236,8 +236,9 @@
             {#each mission.stack.slice(0, 5) as tech (tech)}
               <span
                 class="inline-flex rounded-full bg-blueprint-blue/10 px-1.5 py-0.5 text-micro text-blueprint-blue-on-tint"
-                >{tech}</span
               >
+                {tech}
+              </span>
             {/each}
             {#if mission.stack.length > 5}
               <span class="text-micro text-text-muted">+{mission.stack.length - 5}</span>

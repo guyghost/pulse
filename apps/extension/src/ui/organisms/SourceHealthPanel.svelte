@@ -263,8 +263,10 @@
                   ? 'text-blueprint-blue'
                   : hasData && isEnabled
                     ? 'text-text-secondary'
-                    : 'text-text-muted'}">{missionCount}</span
+                    : 'text-text-muted'}"
               >
+                {missionCount}
+              </span>
             {/if}
           </button>
         {/each}
@@ -396,29 +398,30 @@
 
             <!-- Name + count -->
             <div class="min-w-0 flex-1">
-              <span class="block truncate text-meta font-medium text-text-primary"
-                >{source.name}</span
-              >
+              <span class="block truncate text-meta font-medium text-text-primary">
+                {source.name}
+              </span>
               <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-micro">
                 <span class="text-text-muted">{formatMissionCount(missionCount)} dernier scan</span>
                 {#if source.lastSyncAt}
-                  <span class="text-text-muted"
-                    >Synchronisé {getRelativeTime(source.lastSyncAt)}</span
-                  >
+                  <span class="text-text-muted">
+                    Synchronisé {getRelativeTime(source.lastSyncAt)}
+                  </span>
                 {/if}
                 {#if snap?.lastSuccessAt}
-                  <span class="text-accent-green">Succès {getRelativeTime(snap.lastSuccessAt)}</span
-                  >
+                  <span class="text-accent-green">
+                    Succès {getRelativeTime(snap.lastSuccessAt)}
+                  </span>
                 {/if}
                 {#if snap?.lastFailureAt}
-                  <span class="text-status-red-text"
-                    >Échec {getRelativeTime(snap.lastFailureAt)}</span
-                  >
+                  <span class="text-status-red-text">
+                    Échec {getRelativeTime(snap.lastFailureAt)}
+                  </span>
                 {/if}
                 {#if parserRecord && deriveParserHealthAlert(parserRecord)}
-                  <span class="text-status-orange-text"
-                    >Parser {parserRecord.consecutiveZeros}×0</span
-                  >
+                  <span class="text-status-orange-text">
+                    Parser {parserRecord.consecutiveZeros}×0
+                  </span>
                 {/if}
               </div>
               {#if source.error}

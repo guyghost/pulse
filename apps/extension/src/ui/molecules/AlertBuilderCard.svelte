@@ -293,9 +293,9 @@
 
     <div class="rounded-lg border border-border-light bg-page-canvas px-3 py-3">
       <div class="flex items-center justify-between gap-3">
-        <label for="alert-score" class="text-meta font-medium text-text-primary"
-          >Note minimale</label
-        >
+        <label for="alert-score" class="text-meta font-medium text-text-primary">
+          Note minimale
+        </label>
         <span class="font-mono text-body-lg font-semibold text-text-primary">
           {scoreToGrade(scoreThreshold)}
         </span>
@@ -336,9 +336,9 @@
     </div>
 
     <div class="rounded-lg border border-border-light bg-page-canvas px-3 py-3">
-      <label for="alert-stack" class="text-meta font-medium text-text-primary"
-        >Stacks requises</label
-      >
+      <label for="alert-stack" class="text-meta font-medium text-text-primary">
+        Stacks requises
+      </label>
       <div class="mt-2 flex gap-2">
         <input
           id="alert-stack"

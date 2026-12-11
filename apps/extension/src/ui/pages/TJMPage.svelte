@@ -110,8 +110,10 @@
         class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border-light bg-surface-white"
         aria-label="Rafraîchir l'analyse TJM"
         disabled={state.isLoading}
-        onclick={() => state.refresh()}><Icon name="refresh-cw" size={13} /></button
+        onclick={() => state.refresh()}
       >
+        <Icon name="refresh-cw" size={13} />
+      </button>
     {/snippet}
     <p class="mt-2 text-caption leading-5 text-text-muted">
       Médianes des TJM renseignés dans les annonces collectées localement.
@@ -124,13 +126,17 @@
       {#if onNavigateToProfile}<button
           type="button"
           class="rounded-lg border border-border-light px-3 py-2"
-          onclick={onNavigateToProfile}>Ajuster mon TJM minimum</button
-        >{/if}
+          onclick={onNavigateToProfile}
+        >
+          Ajuster mon TJM minimum
+        </button>{/if}
       {#if onNavigateToFeed}<button
           type="button"
           class="rounded-lg border border-border-light px-3 py-2"
-          onclick={onNavigateToFeed}>Scanner le feed</button
-        >{/if}
+          onclick={onNavigateToFeed}
+        >
+          Scanner le feed
+        </button>{/if}
     </div>
     <div
       class="mt-4 flex flex-wrap gap-2"
@@ -149,13 +155,15 @@
           onclick={() => state.selectPeriod(period.value)}
           class="rounded-md border px-3 py-2 text-caption {state.filters.period === period.value
             ? 'border-blueprint-blue bg-blueprint-blue/5 text-blueprint-blue'
-            : 'border-border-light'}">{period.label}</button
+            : 'border-border-light'}"
         >
+          {period.label}
+        </button>
       {/each}
     </div>
     <div class="mt-3 grid grid-cols-1 gap-3 text-caption">
-      <label for="tjm-region-filter"
-        >Région
+      <label for="tjm-region-filter">
+        Région
         <select
           id="tjm-region-filter"
           aria-label="Région"
@@ -164,14 +172,14 @@
           onchange={(event) => changeFilter('region', event)}
         >
           <option value="">Toutes les régions</option>
-          {#each Object.entries(REGION_LABELS) as [value, label] (value)}<option {value}
-              >{label}</option
-            >{/each}
+          {#each Object.entries(REGION_LABELS) as [value, label] (value)}<option {value}>
+              {label}
+            </option>{/each}
           <option value="unknown">Région non renseignée</option>
         </select>
       </label>
-      <label for="tjm-category-filter"
-        >Métier
+      <label for="tjm-category-filter">
+        Métier
         <select
           id="tjm-category-filter"
           aria-label="Métier"
@@ -180,14 +188,14 @@
           onchange={(event) => changeFilter('category', event)}
         >
           <option value="">Tous les métiers</option>
-          {#each MISSION_CATEGORIES as category (category)}<option value={category}
-              >{categoryLabels[category]}</option
-            >{/each}
+          {#each MISSION_CATEGORIES as category (category)}<option value={category}>
+              {categoryLabels[category]}
+            </option>{/each}
           <option value="unknown">Métier non renseigné</option>
         </select>
       </label>
-      <label for="tjm-seniority-filter"
-        >Expérience
+      <label for="tjm-seniority-filter">
+        Expérience
         <select
           id="tjm-seniority-filter"
           aria-label="Expérience"
@@ -196,13 +204,13 @@
           onchange={(event) => changeFilter('seniority', event)}
         >
           <option value="">Toutes les expériences</option>
-          {#each Object.entries(seniorityLabels) as [value, label] (value)}<option {value}
-              >{label}</option
-            >{/each}
+          {#each Object.entries(seniorityLabels) as [value, label] (value)}<option {value}>
+              {label}
+            </option>{/each}
         </select>
       </label>
-      <label for="tjm-remote-filter"
-        >Mode de travail
+      <label for="tjm-remote-filter">
+        Mode de travail
         <select
           id="tjm-remote-filter"
           aria-label="Mode de travail"
@@ -211,9 +219,9 @@
           onchange={(event) => changeFilter('remote', event)}
         >
           <option value="">Tous les modes de travail</option>
-          {#each Object.entries(remoteLabels) as [value, label] (value)}<option {value}
-              >{label}</option
-            >{/each}
+          {#each Object.entries(remoteLabels) as [value, label] (value)}<option {value}>
+              {label}
+            </option>{/each}
         </select>
       </label>
     </div>
@@ -245,9 +253,9 @@
   {:else if state.error}
     <div role="alert" class="section-card rounded-xl p-4">
       <p>{state.error}</p>
-      <button type="button" class="mt-3 rounded-lg border p-2" onclick={() => state.refresh()}
-        >Réessayer</button
-      >
+      <button type="button" class="mt-3 rounded-lg border p-2" onclick={() => state.refresh()}>
+        Réessayer
+      </button>
     </div>
   {:else if state.analysis}
     <TJMSampleDashboard analysis={state.analysis} />

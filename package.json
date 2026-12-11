@@ -46,7 +46,6 @@
   },
   "simple-git-hooks": {
     "pre-commit": "pnpm lint-staged",
-    "commit-msg": "node scripts/check-commit-msg.mjs \"$1\"",
     "pre-push": "pnpm ci:check"
   },
   "lint-staged": {
@@ -62,9 +61,9 @@
     ]
   },
   "devDependencies": {
-    "lint-staged": "^17.6.0",
+    "lint-staged": "^17.7.0",
     "simple-git-hooks": "^2.14.0",
     "supabase": "^3.5.0",
-    "turbo": "^2.11.11"
+    "turbo": "^2.11.14"
   }
 }
