@@ -21,6 +21,11 @@ Trois commits construits sur le même code (base `e3b4a85f` : checks mécaniques
 | **B** — limité au domaine        | sections de l'ancien `AGENTS.md` relatives à la tâche | versions pointeur de la base                                                                                   | t1 : 8 316 · t2 : 14 703 |
 | **C** — racine minimale          | `AGENTS.md` de la base (1 861 octets)                 | versions pointeur de la base                                                                                   |                    1 861 |
 
+`prepare` lit les textes d'instructions dans la révision `1c9dd528` (`--text-ref` pour
+la surcharger), pas dans `main` : la construction des conditions reste possible et
+identique après le merge. `prepare` est déterministe (identité et date de commit figées) :
+deux invocations avec les mêmes arguments produisent les mêmes SHA de conditions.
+
 Sections de **B** : `Projet`, `Stack`, `Architecture` (introduction), `Functional Core &
 Imperative Shell`, `Langues`, `Conventions TypeScript`, `Conventions de test`, `Ce qu'il
 ne faut JAMAIS faire`, plus pour t2 `Contextes d'exécution Chrome`, `Messaging entre

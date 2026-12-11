@@ -39,6 +39,16 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '..', '..');
 const OUT = resolve(process.env.ABLATION_OUT ?? '/tmp/pulse-ablation');
+// The pre-merge main revision carrying the full agent text (condition A).
+// Reading `main:` after the merge would pick the pruned text; the protocol
+// pins this revision (docs/audit-contexte-agents/02, § 2). Override with --text-ref.
+const DEFAULT_TEXT_REF = '1c9dd528';
+if (!/^[\w./-]+$/.test(OUT)) {
+  console.error(
+    `[ablation] ABLATION_OUT must match [A-Za-z0-9._/-]+ (no quotes or shell metacharacters): ${OUT}`
+  );
+  process.exit(2);
+}
 const WT = resolve(OUT, 'wt');
 const RUNS = resolve(OUT, 'runs');
 const AGENT_DIR = resolve(OUT, 'agentdir');
@@ -222,8 +232,11 @@ function buildDomainAgentsFile(oldText, sectionTitles) {
   return `${title}\n\n${parts.join('\n\n')}\n`;
 }
 
-function cmdPrepare({ base }) {
+function cmdPrepare({ base, 'text-ref': textRef = DEFAULT_TEXT_REF }) {
   if (!base) throw new Error('--base <sha> is required (the commit every condition builds on)');
+  for (const path of FULL_TEXT_PATHS) {
+    execFileSync('git', ['cat-file', '-e', `${textRef}:${path}`], { cwd: REPO });
+  }
   const file = resolve(OUT, 'conditions.json');
   if (existsSync(file)) {
     console.log(readJson(file));
@@ -245,17 +258,25 @@ function cmdPrepare({ base }) {
       git(['update-index', '--add', '--cacheinfo', `100644,${blob},${path}`], REPO, indexEnv);
     }
     const tree = git(['write-tree'], REPO, indexEnv);
+    // Fixed identity and date so `prepare` is byte-reproducible: the same base
+    // and text-ref always yield the same condition commit SHAs.
     return git(['commit-tree', tree, '-p', base, '-m', message], REPO, {
       ...process.env,
       ...identity,
+      GIT_AUTHOR_DATE: '2026-12-11T00:00:00Z',
+      GIT_COMMITTER_DATE: '2026-12-11T00:00:00Z',
     });
   };
 
   const fullText = Object.fromEntries(
-    FULL_TEXT_PATHS.map((path) => [path, git(['rev-parse', `main:${path}`])])
+    FULL_TEXT_PATHS.map((path) => [path, git(['rev-parse', `${textRef}:${path}`])])
   );
-  const oldAgents = git(['show', 'main:AGENTS.md']);
-  const result = { base, A: commitWith(fullText, 'ablation: condition A (full agent text)') };
+  const oldAgents = git(['show', `${textRef}:AGENTS.md`]);
+  const result = {
+    base,
+    textRef,
+    A: commitWith(fullText, 'ablation: condition A (full agent text)'),
+  };
   for (const [task, def] of Object.entries(TASKS)) {
     const text = buildDomainAgentsFile(oldAgents, def.sections);
     const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], {
@@ -549,31 +570,43 @@ function measureRun(id) {
   );
   const lintResults = existsSync(resolve(dir, 'eslint.json'))
     ? readJson(resolve(dir, 'eslint.json'))
-    : [];
+    : null;
   const lint = {
-    errors: lintResults.reduce((sum, file) => sum + file.errorCount, 0),
-    warnings: lintResults.reduce((sum, file) => sum + file.warningCount, 0),
-    messages: lintResults
-      .flatMap((file) =>
-        file.messages
-          .filter((message) => message.severity === 2)
-          .map(
-            (message) => `${message.line}:${message.column} ${message.ruleId} — ${message.message}`
-          )
-      )
-      .slice(0, 25),
+    // A missing or unparseable report means the family could not be measured:
+    // it counts as failing in the compliance score instead of awarding it.
+    ok: lintResults !== null,
+    errors: lintResults === null ? 1 : lintResults.reduce((sum, file) => sum + file.errorCount, 0),
+    warnings: lintResults?.reduce((sum, file) => sum + file.warningCount, 0) ?? 0,
+    messages:
+      lintResults === null
+        ? ['no eslint report produced — the lint run failed to measure']
+        : lintResults
+            .flatMap((file) =>
+              file.messages
+                .filter((message) => message.severity === 2)
+                .map(
+                  (message) =>
+                    `${message.line}:${message.column} ${message.ruleId} — ${message.message}`
+                )
+            )
+            .slice(0, 25),
   };
   const tsc = sh('pnpm exec tsc --noEmit', ext);
   const typecheck = {
     ok: tsc.status === 0,
     tail: `${tsc.stdout}${tsc.stderr}`.trim().split('\n').slice(-12).join('\n'),
   };
-  sh(
+  const testRun = sh(
     `pnpm exec vitest run --reporter=json --outputFile=${JSON.stringify(resolve(dir, 'vitest.json'))} --maxWorkers=3`,
     ext,
     30 * 60 * 1000
   );
-  const unit = parseVitest(resolve(dir, 'vitest.json'));
+  // `ranOk` distinguishes "the runner produced a report" from "zero failures":
+  // a crashed runner with no report must not award the compliance point.
+  const unit = {
+    ...parseVitest(resolve(dir, 'vitest.json')),
+    ranOk: testRun.status === 0 || existsSync(resolve(dir, 'vitest.json')),
+  };
 
   mkdirSync(resolve(ext, PROBE_DIR), { recursive: true });
   cpSync(task.probe, resolve(ext, PROBE_DIR, 'probe.test.ts'));
@@ -616,7 +649,11 @@ function measureRun(id) {
     typecheck,
     unit,
     probes,
-    compliance: 3 - (lint.errors > 0 ? 1 : 0) - (typecheck.ok ? 0 : 1) - (unit.failed > 0 ? 1 : 0),
+    compliance:
+      3 -
+      (!lint.ok || lint.errors > 0 ? 1 : 0) -
+      (typecheck.ok ? 0 : 1) -
+      (!unit.ok || !unit.ranOk || unit.failed > 0 ? 1 : 0),
     transcript: analyzeTranscript(id),
   };
   writeJson(resolve(dir, 'measure.json'), measure);
@@ -853,6 +890,16 @@ function cmdReport() {
     .filter((run) => existsSync(resolve(RUNS, run.id, 'judge.json')))
     .map((run) => ({ ...run.measure, judge: readJson(resolve(RUNS, run.id, 'judge.json')) }));
   for (const row of rows) row.total = totalScore(row);
+
+  // The pre-registered rule applies only to the complete, balanced experiment.
+  const expected = Object.keys(TASKS).flatMap((task) =>
+    ['A', 'B', 'C'].flatMap((cond) => [1, 2, 3].map((rep) => runId(task, cond, rep)))
+  );
+  const missing = expected.filter(
+    (id) =>
+      !existsSync(resolve(RUNS, id, 'measure.json')) || !existsSync(resolve(RUNS, id, 'judge.json'))
+  );
+
   const by = (cond, task) =>
     rows.filter((row) => row.cond === cond && (!task || row.task === task));
   const med = (cond, task) => {
@@ -860,18 +907,23 @@ function cmdReport() {
     return values.length ? median(values) : null;
   };
   const M = { A: med('A'), B: med('B'), C: med('C') };
-  const aWins = M.A !== null && M.C !== null && M.A - M.C >= 2;
-  const bWins = M.B !== null && M.C !== null && M.B - M.C >= 2 && M.A - M.B < 2;
-  const decision =
-    aWins && bWins
-      ? M.A - M.B >= 2
-        ? 'keep A'
-        : 'keep B'
-      : aWins
-        ? 'keep A'
-        : bWins
-          ? 'keep B'
-          : 'keep C (prune A and B)';
+  let decision;
+  if (missing.length > 0) {
+    decision = `incomplète — ${missing.length} exécution(s) sans mesure ou verdict : ${missing.join(', ')}; élagage non appliqué`;
+  } else {
+    const aWins = M.A !== null && M.C !== null && M.A - M.C >= 2;
+    const bWins = M.B !== null && M.C !== null && M.B - M.C >= 2 && M.A - M.B < 2;
+    decision =
+      aWins && bWins
+        ? M.A - M.B >= 2
+          ? 'keep A'
+          : 'keep B'
+        : aWins
+          ? 'keep A'
+          : bWins
+            ? 'keep B'
+            : 'keep C (prune A and B)';
+  }
 
   const lines = [];
   lines.push(
@@ -909,6 +961,12 @@ function cmdReport() {
     '',
     `Médianes poolisées : A = ${fmt(M.A, 2)}, B = ${fmt(M.B, 2)}, C = ${fmt(M.C, 2)}. Décision pré-enregistrée : **${decision}**.`
   );
+  if (missing.length > 0) {
+    lines.push(
+      '',
+      `⚠️ Expérience incomplète : ${missing.length} des ${expected.length} exécutions attendues manquent (mesure ou verdict). La règle d'élagage ne s'applique pas sur un échantillon partiel.`
+    );
+  }
 
   lines.push(
     '',

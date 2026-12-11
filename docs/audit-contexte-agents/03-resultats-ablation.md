@@ -136,3 +136,17 @@ pour un surcoût de 12 à 22 Ko en prompt système.
    tout déblindage. Les codes ont été régénérés avec la même graine (`20261211`) après
    correction ; aucun verdict n'existait avant le correctif. Empreinte du script au
    moment du tirage : `c4dba38e670717fdc1f9e5d1390d52bc9a2897e69c0221ad0d35d256e43e2321`.
+3. **Après les revues de la PR #481** (aucune note recalculée, toutes les mesures
+   enregistrées étant valides) :
+   - le hook `commit-msg` reçoit désormais `"$1"` (simple-git-hooks n'ajoute pas
+     d'arguments) et échoue bruyamment sans argument, fichier illisible ou sujet vide —
+     la gate ne peut plus passer par accident ; rejet vérifié de bout en bout ;
+   - `prepare` accepte `--text-ref` (défaut `1c9dd528`, la révision pré-merge portant le
+     texte intégral) et est déterministe (identité et date figées) : deux invocations
+     produisent les mêmes SHA et des textes d'octets identiques (vérifié) ;
+   - la conformité ne récompense plus une famille non mesurable : rapport ESLint
+     manquent, rapport vitest absent ou runner en échec comptent comme familles en
+     échec ; vérification rétroactive : les 18 mesures enregistrées avaient des
+     rapports valides, aucun score ne change ;
+   - `report` refuse d'appliquer la règle d'élagage si une des 18 combinaisons attendue
+     manque de mesure ou de verdict, et liste les exécutions manquantes ;
