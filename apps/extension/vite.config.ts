@@ -135,7 +135,11 @@ export default defineConfig(({ command }) => {
   };
 
   return {
-    plugins: [svelte(), tailwindcss(), crx({ manifest: filteredManifest })],
+    plugins: [
+      svelte({ compilerOptions: { runes: true } }),
+      tailwindcss(),
+      crx({ manifest: filteredManifest }),
+    ],
     define: {
       __PULSE_INCLUDED_CONNECTORS__: JSON.stringify(INCLUDED_CONNECTOR_IDS),
     },
