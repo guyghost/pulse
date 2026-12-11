@@ -14,12 +14,9 @@ Utilisez `pnpm dev:local` quand vous avez besoin de la stack Supabase locale pou
 
 ## Règles de développement
 
-- Utiliser uniquement les runes Svelte 5 : `$props`, `$state`, `$derived`, `$effect`.
-- Garder `apps/extension/src/lib/core/` pur : pas d'I/O, pas d'async, pas de `chrome.*`, pas de `Date.now()`.
-- Garder les effets de bord dans `apps/extension/src/lib/shell/`.
+- Règles d'architecture, de style et de langues : [`AGENTS.md`](../AGENTS.md). Elles sont appliquées par ESLint, le compilateur Svelte et `tsc`.
 - Ne pas committer de secrets, fichiers `.env` locaux, cookies, tokens de session ou ZIP de release générés.
 - Ajouter ou mettre à jour les tests pour les changements de parser, scoring, storage et messaging.
-- Utiliser Conventional Commits : `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`.
 
 ## Avant d'ouvrir une pull request
 
