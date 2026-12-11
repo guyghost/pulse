@@ -72,6 +72,16 @@ fournissant une horloge, libellé exact (t2). Plus une sonde statique de pureté
 - Une exécution de contrôle du harnais peut précéder la série ; elle n'est conservée
   comme réplica que si rien n'a changé ensuite.
 
+## 9. Amendements (consignés avant tout déblindage)
+
+1. **Réplica 1, t2** — deux exécutions se terminent sur `stopReason: "error"` après
+   échec du retry automatique (panne du fournisseur, aucune écriture, diff vide ;
+   transcriptions archivées hors du périmètre de notation). L'une n'a fait aucun appel
+   d'outil (critère de rejeu initial) ; l'autre en avait fait dix avant la panne. Le
+   critère est étendu à « se termine sur erreur fournisseur sans produire de diff » —
+   même classe de panne, décision prise avant d'avoir examiné un quelconque diff.
+   Chacune est rejouée une seule fois, conformément au protocole.
+
 ## 5. Notation (0–10)
 
 | Axe                                                                                                                                              |               Points | Source      |

@@ -822,9 +822,10 @@ async function cmdJudge() {
   const runs = measuredRuns();
   const mapPath = resolve(OUT, 'blind-map.json');
   const map = existsSync(mapPath) ? readJson(mapPath) : {};
+  const pending = runs.filter((run) => !map[run.id]);
   const taken = new Set(Object.values(map));
-  blindCodes(runs.filter((run) => !map[run.id]).length, taken).forEach((code, index) => {
-    map[runs.filter((run) => !map[run.id])[index].id] = code;
+  blindCodes(pending.length, taken).forEach((code, index) => {
+    map[pending[index].id] = code;
   });
   writeJson(mapPath, map);
   await pool(

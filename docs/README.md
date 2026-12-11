@@ -5,7 +5,7 @@
 ## Navigation
 
 - [Décisions d'architecture](./adr/README.md)
-- [Audit du contexte agents](./audit-contexte-agents/01-inventaire.md)
+- [Audit du contexte agents](./audit-contexte-agents/01-inventaire.md) — inventaire et classification, pré-enregistrement de l'ablation, résultats
 - [CI/CD](./CI-CD.md)
 - [Politique de confidentialité](./privacy-policy.md)
 - [Préparation open source](./open-source-readiness.md)
