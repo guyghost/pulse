@@ -487,8 +487,9 @@
                     </div>
                     <span
                       class="font-mono text-body-lg font-semibold tabular-nums text-text-primary"
-                      >{signal.value}</span
                     >
+                      {signal.value}
+                    </span>
                   </div>
                 </article>
               {/each}
@@ -598,9 +599,9 @@
                       Action : relancer la source ou inspecter la session navigateur.
                     </p>
                   </div>
-                  <span class="font-mono text-caption text-text-muted"
-                    >{formatTimestamp(error.timestamp)}</span
-                  >
+                  <span class="font-mono text-caption text-text-muted">
+                    {formatTimestamp(error.timestamp)}
+                  </span>
                 </div>
               </article>
             {:else}

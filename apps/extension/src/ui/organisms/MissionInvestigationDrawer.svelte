@@ -426,9 +426,9 @@
                       ? 'text-status-red-text'
                       : 'text-blueprint-blue'}
                 />
-                <span
-                  >{copyPitchStatus === 'copied' ? 'Accroche copiée !' : 'Copier l’accroche'}</span
-                >
+                <span>
+                  {copyPitchStatus === 'copied' ? 'Accroche copiée !' : 'Copier l’accroche'}
+                </span>
               </button>
               <button
                 type="button"
@@ -445,8 +445,10 @@
                   type="button"
                   class="soft-ring min-h-11 rounded-lg border border-blueprint-blue/30 px-3 text-caption"
                   disabled={statusPending}
-                  onclick={onConfirmApplied}>J’ai envoyé ma candidature</button
+                  onclick={onConfirmApplied}
                 >
+                  J’ai envoyé ma candidature
+                </button>
               {/if}
               <div class="relative">
                 <button

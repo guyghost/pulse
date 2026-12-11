@@ -104,9 +104,9 @@
 
   {#if analysis.legacy.recordCount > 0}
     <details class="section-card rounded-xl p-4">
-      <summary class="cursor-pointer text-meta font-medium"
-        >Historique agrégé ancien · hors segmentation</summary
-      >
+      <summary class="cursor-pointer text-meta font-medium">
+        Historique agrégé ancien · hors segmentation
+      </summary>
       <p class="mt-3 text-caption leading-5 text-text-muted">
         {analysis.legacy.recordCount} agrégats par technologie et date, toutes régions et périodes. Une
         même annonce peut contribuer à plusieurs agrégats. Ces moyennes servent uniquement à la tendance

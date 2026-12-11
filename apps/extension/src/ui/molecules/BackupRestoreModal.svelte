@@ -179,8 +179,9 @@
           <span class="eyebrow"> Favoris </span>
           <span
             class="mt-1 block font-mono text-body-lg font-semibold tabular-nums text-blueprint-blue"
-            >{stats.favoritesCount} mission(s)</span
           >
+            {stats.favoritesCount} mission(s)
+          </span>
         </div>
 
         <div class="rounded-xl border border-border-light bg-page-canvas px-3 py-2.5">

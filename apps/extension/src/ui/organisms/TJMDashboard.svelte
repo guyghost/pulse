@@ -439,9 +439,9 @@
             <span class="w-16 shrink-0"></span>
             <p class="flex-1 text-micro leading-relaxed text-text-muted">
               Repère bleu : votre plancher. Trait sombre : médiane marché
-              <span class="font-mono tabular-nums text-text-subtle"
-                >{formatTJMValue(positioning.marketMedian)}/j</span
-              >.
+              <span class="font-mono tabular-nums text-text-subtle">
+                {formatTJMValue(positioning.marketMedian)}/j
+              </span>.
             </p>
           </div>
         </div>
@@ -486,9 +486,9 @@
                 </div>
                 <div class="text-right">
                   <p class="text-heading-lg font-semibold tabular-nums text-text-primary">
-                    {range.median}<span class="ml-0.5 text-body-lg font-normal text-text-muted"
-                      >€</span
-                    >
+                    {range.median}<span class="ml-0.5 text-body-lg font-normal text-text-muted">
+                      €
+                    </span>
                   </p>
                   <p class="text-micro text-text-muted">/jour</p>
                 </div>
@@ -517,9 +517,9 @@
                     </div>
                     <div class="flex shrink-0 items-center gap-2">
                       <TrendBadge trend={stack.trend} />
-                      <span class="text-caption font-mono tabular-nums text-text-primary"
-                        >{stack.average}€</span
-                      >
+                      <span class="text-caption font-mono tabular-nums text-text-primary">
+                        {stack.average}€
+                      </span>
                     </div>
                   </div>
                   <div class="mt-1.5 h-1.5 rounded-full bg-subtle-gray">
@@ -548,12 +548,12 @@
                   <div class="flex items-center justify-between">
                     <h4 class="truncate text-meta text-text-primary">{region.label}</h4>
                     <div class="flex shrink-0 items-center gap-2 pl-3">
-                      <span class="text-micro font-mono text-text-muted"
-                        >{region.min}–{region.max}€</span
-                      >
-                      <span class="text-caption font-mono tabular-nums text-text-primary"
-                        >{region.average}€</span
-                      >
+                      <span class="text-micro font-mono text-text-muted">
+                        {region.min}–{region.max}€
+                      </span>
+                      <span class="text-caption font-mono tabular-nums text-text-primary">
+                        {region.average}€
+                      </span>
                     </div>
                   </div>
                   <div class="mt-1.5 h-1.5 rounded-full bg-subtle-gray">

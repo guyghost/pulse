@@ -257,8 +257,9 @@
           {#each profileKeywords as keyword (keyword)}
             <span
               class="inline-flex items-center rounded-md bg-blueprint-blue/6 px-2 py-0.5 text-caption text-blueprint-blue"
-              >{keyword}</span
             >
+              {keyword}
+            </span>
           {/each}
         </div>
       {:else}

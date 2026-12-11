@@ -156,9 +156,9 @@
   {#if settings.profileLoadError}
     <p role="alert" class="text-meta text-status-red-text">
       {settings.profileLoadError}
-      <button type="button" class="underline" onclick={() => settings.loadProfile()}
-        >Réessayer</button
-      >
+      <button type="button" class="underline" onclick={() => settings.loadProfile()}>
+        Réessayer
+      </button>
     </p>
   {:else if !settings.profileLoaded}
     <p role="status" class="text-meta text-text-subtle">Chargement du profil…</p>
@@ -208,9 +208,9 @@
   </div>
 
   <details class="section-card rounded-xl p-4">
-    <summary class="cursor-pointer text-meta font-semibold"
-      >Consulter les critères du profil</summary
-    >
+    <summary class="cursor-pointer text-meta font-semibold">
+      Consulter les critères du profil
+    </summary>
     <ul class="mt-3 space-y-3">
       {#each profileCompletionItems as item (item.id)}
         <li class="text-caption">

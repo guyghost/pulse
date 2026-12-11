@@ -247,10 +247,12 @@
           type="button"
           class="soft-ring min-h-11 rounded-xl border border-border-light px-3 text-caption"
           aria-pressed={favoritesOnly}
-          onclick={onToggleFavorites}>Favoris</button
+          onclick={onToggleFavorites}
         >
-        <label class="block text-caption"
-          >Trier les missions
+          Favoris
+        </button>
+        <label class="block text-caption">
+          Trier les missions
           <select
             class="soft-ring mt-1 h-11 w-full rounded-xl border border-border-light px-3"
             aria-label="Trier les missions"
@@ -258,17 +260,19 @@
             onchange={(event) =>
               onSort?.(event.currentTarget.value as import('$lib/core/types/feed-view').FeedSortBy)}
           >
-            <option value="score">Note</option><option value="date">Date</option><option value="tjm"
-              >TJM</option
-            ><option value="personalized">Personnalisé (retours locaux)</option>
+            <option value="score">Note</option><option value="date">Date</option><option
+              value="tjm"
+            >
+              TJM
+            </option><option value="personalized">Personnalisé (retours locaux)</option>
           </select>
         </label>
         <p class="text-micro text-text-subtle">
           Le tri personnalisé priorise les missions marquées pertinentes et abaisse celles hors
           cible. La note reste inchangée. Cliquez à nouveau sur un retour pour l’effacer.
         </p>
-        <label class="block text-caption"
-          >Mode de travail
+        <label class="block text-caption">
+          Mode de travail
           <select
             class="soft-ring mt-1 h-11 w-full rounded-xl border border-border-light px-3"
             aria-label="Mode de travail"
@@ -281,8 +285,10 @@
               })}
           >
             <option value="">Tous</option><option value="full">Télétravail</option><option
-              value="hybrid">Hybride</option
-            ><option value="onsite">Présentiel</option>
+              value="hybrid"
+            >
+              Hybride
+            </option><option value="onsite">Présentiel</option>
           </select>
         </label>
         <form
@@ -302,8 +308,10 @@
           <button
             type="submit"
             class="soft-ring min-h-11 rounded-xl border border-blueprint-blue/30 px-3 text-caption"
-            disabled={saving || savedViews.length >= 12}>Enregistrer la recherche</button
+            disabled={saving || savedViews.length >= 12}
           >
+            Enregistrer la recherche
+          </button>
           {#if savedViews.length >= 12}<p class="text-caption">
               Limite de 12 recherches atteinte. Supprimez-en une pour continuer.
             </p>{/if}
@@ -320,14 +328,18 @@
                 onclick={() => {
                   onApplyView?.(view.id);
                   close('button');
-                }}>{view.name}</button
+                }}
               >
+                {view.name}
+              </button>
               <button
                 type="button"
                 class="soft-ring min-h-11 shrink-0 rounded-lg px-2 text-caption"
                 aria-label={`Supprimer la recherche ${view.name}`}
-                onclick={() => onDeleteView?.(view.id)}>Supprimer</button
+                onclick={() => onDeleteView?.(view.id)}
               >
+                Supprimer
+              </button>
             </div>
           {/each}
         </div>
@@ -345,8 +357,9 @@
             <Icon name={filter.icon} size={15} class={filter.active ? 'text-blueprint-blue' : ''} />
             <span
               class="max-w-full truncate text-[0.6875rem] font-medium tracking-[-0.015em] min-[400px]:text-xs"
-              >{filter.label}</span
             >
+              {filter.label}
+            </span>
           </button>
         {/each}
       </div>
@@ -354,11 +367,9 @@
       <div class="mt-4 divide-y divide-border-light border-y border-border-light">
         <label class="grid min-h-14 grid-cols-[1.75rem_1fr_7.25rem] items-center gap-2 py-2">
           <Icon name="star" size={20} class="text-text-subtle" />
-          <span class="text-caption font-medium text-text-primary"
-            >{draft.scoreFilterMode === 'exact'
-              ? 'Groupe exact (historique)'
-              : 'Note minimale'}</span
-          >
+          <span class="text-caption font-medium text-text-primary">
+            {draft.scoreFilterMode === 'exact' ? 'Groupe exact (historique)' : 'Note minimale'}
+          </span>
           <span class="relative min-w-0">
             <select
               class="soft-ring h-10 w-full appearance-none rounded-xl border border-border-light bg-surface-white px-3 pr-8 text-caption text-text-primary"
@@ -520,9 +531,9 @@
           <span>
             {visibleCount} mission{visibleCount > 1 ? 's' : ''} issue{visibleCount > 1 ? 's' : ''}
             de
-            <strong class="font-semibold text-blueprint-blue"
-              >{contributingSourceCount} source{contributingSourceCount > 1 ? 's' : ''}</strong
-            >
+            <strong class="font-semibold text-blueprint-blue">
+              {contributingSourceCount} source{contributingSourceCount > 1 ? 's' : ''}
+            </strong>
           </span>
         </div>
       </section>

@@ -424,9 +424,9 @@
           </aside>
         {:else if snapshot.wizardStep === 'skills'}
           <div>
-            <label for="onboarding-skill-input" class="text-xs font-medium text-text-secondary"
-              >Compétences</label
-            >
+            <label for="onboarding-skill-input" class="text-xs font-medium text-text-secondary">
+              Compétences
+            </label>
             <div class="mt-2 flex gap-2">
               <input
                 id="onboarding-skill-input"

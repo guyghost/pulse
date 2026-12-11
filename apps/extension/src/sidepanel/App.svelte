@@ -394,8 +394,10 @@
                 class="min-w-0 overflow-hidden whitespace-nowrap transition-[max-width,opacity,transform] duration-[180ms] ease-out motion-reduce:duration-0 {nav.currentPage ===
                 item.page
                   ? 'max-w-36 translate-x-0 opacity-100'
-                  : 'max-w-0 -translate-x-1 opacity-0'}">{item.label}</span
+                  : 'max-w-0 -translate-x-1 opacity-0'}"
               >
+                {item.label}
+              </span>
             </button>
           {/each}
         </nav>

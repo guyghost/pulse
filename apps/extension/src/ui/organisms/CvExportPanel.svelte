@@ -26,9 +26,9 @@
         onchange={(event) => store.selectMission(event.currentTarget.value)}
       >
         <option value="">CV général</option>
-        {#each store.missions as mission (mission.id)}<option value={mission.id}
-            >{mission.title}</option
-          >{/each}
+        {#each store.missions as mission (mission.id)}<option value={mission.id}>
+            {mission.title}
+          </option>{/each}
       </select>
       <p class="text-caption text-text-subtle">
         La mission propose un ordre par compétences communes. Votre métier reste celui du profil.
@@ -37,13 +37,13 @@
       <fieldset class="space-y-2">
         <legend class="text-meta font-semibold">Expériences à inclure</legend>
         {#each store.experiences as exp (exp.id)}
-          <label class="flex items-start gap-2 text-meta"
-            ><input
+          <label class="flex items-start gap-2 text-meta">
+            <input
               type="checkbox"
               checked={store.ids.includes(exp.id)}
               onchange={() => store.toggleExperience(exp.id)}
-            /><span>{exp.title} · {exp.company ?? 'Entreprise non renseignée'}</span></label
-          >
+            /><span>{exp.title} · {exp.company ?? 'Entreprise non renseignée'}</span>
+          </label>
         {/each}
       </fieldset>
       <fieldset class="space-y-2">
@@ -51,17 +51,18 @@
         <div class="flex flex-wrap gap-3">
           {#each store.availableSkills as skill (skill)}<label
               class="flex items-center gap-1 text-meta"
-              ><input
+            >
+              <input
                 type="checkbox"
                 checked={store.skills.includes(skill)}
                 onchange={() => store.toggleSkill(skill)}
-              />{skill}</label
-            >{/each}
+              />{skill}
+            </label>{/each}
         </div>
       </fieldset>
-      <label class="block text-meta" for="cv-introduction"
-        >Introduction personnelle (facultative)</label
-      >
+      <label class="block text-meta" for="cv-introduction">
+        Introduction personnelle (facultative)
+      </label>
       <textarea
         id="cv-introduction"
         class="w-full rounded-lg border border-border-light p-2 text-meta"
@@ -91,13 +92,17 @@
                 class="rounded border p-2"
                 aria-label={`Monter la compétence ${skill}`}
                 disabled={index === 0}
-                onclick={() => store.moveSkill(skill, -1)}>↑</button
-              ><button
+                onclick={() => store.moveSkill(skill, -1)}
+              >
+                ↑
+              </button><button
                 class="rounded border p-2"
                 aria-label={`Descendre la compétence ${skill}`}
                 disabled={index === store.skills.length - 1}
-                onclick={() => store.moveSkill(skill, 1)}>↓</button
+                onclick={() => store.moveSkill(skill, 1)}
               >
+                ↓
+              </button>
             </div>
           </div>
         {/each}
@@ -110,13 +115,17 @@
                   class="rounded border p-2"
                   aria-label={`Monter ${exp.title}`}
                   disabled={index === 0}
-                  onclick={() => store.moveExperience(exp.id, -1)}>↑</button
-                ><button
+                  onclick={() => store.moveExperience(exp.id, -1)}
+                >
+                  ↑
+                </button><button
                   class="rounded border p-2"
                   aria-label={`Descendre ${exp.title}`}
                   disabled={index === store.ids.length - 1}
-                  onclick={() => store.moveExperience(exp.id, 1)}>↓</button
+                  onclick={() => store.moveExperience(exp.id, 1)}
                 >
+                  ↓
+                </button>
               </div>
             </div>
             <p class="text-caption">{exp.location} · {formatExperienceDateRange(exp)}</p>
@@ -126,11 +135,11 @@
         {/each}
       </article>
       <div class="flex flex-wrap gap-2">
-        <Button variant="secondary" onclick={() => store.validate()} disabled={store.validated}
-          >Valider cet aperçu</Button
-        ><Button onclick={() => store.download()} disabled={!store.validated}
-          >Télécharger le CV HTML</Button
-        >
+        <Button variant="secondary" onclick={() => store.validate()} disabled={store.validated}>
+          Valider cet aperçu
+        </Button><Button onclick={() => store.download()} disabled={!store.validated}>
+          Télécharger le CV HTML
+        </Button>
       </div>
       <p class="text-caption text-text-subtle">
         Ouvrez le fichier téléchargé, puis utilisez Imprimer → Enregistrer en PDF.

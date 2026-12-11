@@ -81,21 +81,21 @@
       </p>
       {#each importer.rows as row, index (index)}
         <div class="space-y-2 rounded-lg border border-border-light p-3">
-          <label class="flex items-start gap-2 text-meta font-medium"
-            ><input
+          <label class="flex items-start gap-2 text-meta font-medium">
+            <input
               type="checkbox"
               checked={importer.selected.includes(index)}
               disabled={importer.busy || row.status === 'identical'}
               onchange={() => importer.toggle(index)}
-            /><span
-              >{row.draft.title} · {row.draft.company ?? 'Entreprise non renseignée'} — {row.status ===
+            /><span>
+              {row.draft.title} · {row.draft.company ?? 'Entreprise non renseignée'} — {row.status ===
               'new'
                 ? 'Nouvelle'
                 : row.status === 'modified'
                   ? 'Modifiée'
-                  : 'Identique'}</span
-            ></label
-          >
+                  : 'Identique'}
+            </span>
+          </label>
           {#if row.status === 'modified' && row.current}
             <details>
               <summary class="cursor-pointer text-meta">Version actuelle</summary>
@@ -124,10 +124,15 @@
         <Button
           onclick={() => importer.confirm()}
           disabled={importer.busy || importer.selected.length === 0}
-          >Confirmer la sélection ({importer.selected.length})</Button
-        ><Button variant="secondary" onclick={() => importer.cancel()} disabled={importer.busy}
-          >Annuler l’import</Button
         >
+          Confirmer la sélection ({importer.selected.length})
+        </Button><Button
+          variant="secondary"
+          onclick={() => importer.cancel()}
+          disabled={importer.busy}
+        >
+          Annuler l’import
+        </Button>
       </div>
     </section>
   {:else if importer.busy}
