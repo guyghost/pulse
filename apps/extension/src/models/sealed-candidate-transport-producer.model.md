@@ -1428,7 +1428,7 @@ interface ProducerHostToolMaterialsPolicyV1 {
   policySha256: Sha256;
   runner: 'ubuntu-24.04';
   architecture: 'x64';
-  setupNodeAction: 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1';
+  setupNodeAction: 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce';
   setupPnpmAction: 'pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86';
   node: {
     version: '22.23.1';
