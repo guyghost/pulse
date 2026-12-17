@@ -52,6 +52,10 @@
     { label: 'Radar TJM par stack', tier: 'free' },
   ];
 
+  const canonicalUrl = 'https://missionpulse.app/';
+  const socialImageUrl = 'https://missionpulse.app/og-image.png';
+  // TODO: Finalize the alt text when the 1200 × 630 PNG is delivered.
+  const socialImageAlt = 'MissionPulse';
   const metaTitle = 'MissionPulse — Centralisez votre veille missions freelance';
   const socialDescription =
     '4 plateformes. 1 feed. Tu décides. Free-Work, LeHibou, Hiway, Cherry Pick — radar scoré sur ta stack, ton TJM, ton remote. Dans le navigateur. Sans compte.';
@@ -253,22 +257,29 @@
   />
   <meta name="author" content="MissionPulse" />
   <meta name="robots" content="index, follow" />
+  <link rel="canonical" href={canonicalUrl} />
 
   <!-- Open Graph / Facebook -->
   <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://missionpulse.app/" />
+  <meta property="og:url" content={canonicalUrl} />
   <meta property="og:title" content={metaTitle} />
   <meta property="og:description" content={socialDescription} />
-  <meta property="og:image" content="https://missionpulse.app/og-image.png" />
+  <meta property="og:image" content={socialImageUrl} />
+  <meta property="og:image:secure_url" content={socialImageUrl} />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content={socialImageAlt} />
   <meta property="og:locale" content="fr_FR" />
   <meta property="og:site_name" content="MissionPulse" />
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:url" content="https://missionpulse.app/" />
+  <meta name="twitter:url" content={canonicalUrl} />
   <meta name="twitter:title" content={metaTitle} />
   <meta name="twitter:description" content={socialDescription} />
-  <meta name="twitter:image" content="https://missionpulse.app/og-image.png" />
+  <meta name="twitter:image" content={socialImageUrl} />
+  <meta name="twitter:image:alt" content={socialImageAlt} />
 </svelte:head>
 
 <!-- Skip to content (keyboard users) -->
