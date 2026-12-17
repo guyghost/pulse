@@ -1,1078 +1,1149 @@
 <script lang="ts">
   import { PUBLIC_CHROME_STORE_URL } from '$app/env/public';
-  import { tick } from 'svelte';
   import { EXTENSION_SURFACE_FLAGS } from '@pulse/domain';
-  import { theme } from '#lib/theme.svelte.js';
 
-  type ShowcaseStep = 'scanner' | 'qualifier' | 'comparer' | 'prepare';
-
-  let mobileMenuOpen = $state(false);
-  let scrolled = $state(false);
-  let activeShowcaseStep = $state<ShowcaseStep>('scanner');
-  let showDeferredContent = $state(false);
-  let shortcutsOpen = $state(false);
-
-  const configuredChromeStoreUrl = PUBLIC_CHROME_STORE_URL?.trim() || '';
-  const chromeStoreUrl = configuredChromeStoreUrl || '#install';
-  const chromeStoreIsExternal = /^https?:\/\//.test(configuredChromeStoreUrl);
-  const installCtaLabel = "Installer l'extension gratuite";
-  const showcaseSteps: { id: ShowcaseStep; label: string }[] = [
-    { id: 'scanner', label: 'Scanner' },
-    { id: 'qualifier', label: 'Qualifier' },
-    { id: 'comparer', label: 'Décider' },
-    { id: 'prepare', label: 'Préparer' },
-  ];
-
-  // Source de vérité partagée avec l'extension (`@pulse/domain/feature-flags`).
-  // Quand un flag passe à `true` côté extension, la landing suit automatiquement.
+  const chromeStoreUrl =
+    PUBLIC_CHROME_STORE_URL?.trim() ||
+    'https://chromewebstore.google.com/detail/missionpulse/pagnhbllblepkbbcimbbmppdfkilnmma';
   const trackingLive = EXTENSION_SURFACE_FLAGS.applications;
-
-  type FeatureTier = 'free';
-  const tierLabels: Record<FeatureTier, string> = {
-    free: 'Gratuit',
-  };
-  const featureMatrix: { label: string; tier: FeatureTier; note?: string }[] = [
-    { label: 'Feed unique, 4 plateformes dédupliquées', tier: 'free' },
-    { label: 'Score stack, TJM, remote, séniorité', tier: 'free' },
-    {
-      label: 'Score sémantique (IA locale Chrome)',
-      tier: 'free',
-      note: 'Quand Gemini Nano est disponible',
-    },
-    { label: 'Comparateur et shortlist quotidienne', tier: 'free' },
-    { label: 'Assistant profil et CV', tier: 'free' },
-    ...(trackingLive
-      ? [
-          {
-            label: 'Suivi de candidatures (pipeline, notes, relances)',
-            tier: 'free' as const,
-          },
-        ]
-      : []),
-    { label: 'Radar TJM par stack', tier: 'free' },
-  ];
-
-  const metaTitle = 'MissionPulse — Centralisez votre veille missions freelance';
+  const canonicalUrl = 'https://www.missionpulse.app/';
+  const socialImageUrl = 'https://www.missionpulse.app/og-image.png';
+  const metaTitle = 'MissionPulse — 4 plateformes freelance, 1 seul feed dans Chrome';
+  const socialTitle = 'MissionPulse — 4 plateformes. 1 seul feed.';
   const socialDescription =
-    '4 plateformes. 1 feed. Tu décides. Free-Work, LeHibou, Hiway, Cherry Pick — radar scoré sur ta stack, ton TJM, ton remote. Dans le navigateur. Sans compte.';
+    'Free-Work, LeHibou, Hiway et Cherry Pick réunis dans un feed Chrome classé de A à F selon ta stack, ton TJM et ton mode de travail. Gratuit, sans compte, local par défaut.';
 
-  const platforms: { name: string; logo: string }[] = [
+  const platforms = [
     { name: 'Free-Work', logo: '/logos/free-work.png' },
     { name: 'LeHibou', logo: '/logos/lehibou.png' },
     { name: 'Hiway', logo: '/logos/hiway.png' },
     { name: 'Cherry Pick', logo: '/logos/cherry-pick.png' },
   ];
 
+  // Progressive enhancement: below-the-fold sections are hidden by JavaScript only
+  // once the observer is ready, then revealed before they enter the viewport, so
+  // content never disappears after becoming visible. Without JS everything stays visible.
   $effect(() => {
-    function onScroll() {
-      scrolled = window.scrollY > 50;
-    }
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  });
-
-  $effect(() => {
-    const id = window.setTimeout(() => {
-      showDeferredContent = true;
-    }, 0);
-
-    return () => window.clearTimeout(id);
-  });
-
-  $effect(() => {
-    if (!showDeferredContent) {
+    if (
+      typeof IntersectionObserver !== 'function' ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
       return;
     }
 
     const observer = new IntersectionObserver(
       (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('is-visible');
-            observer.unobserve(entry.target);
-          }
-        });
+        for (const { target, isIntersecting } of entries) {
+          if (!isIntersecting) continue;
+          target.classList.remove('reveal-pending');
+          target.classList.add('reveal-in');
+          observer.unobserve(target);
+        }
       },
-      { rootMargin: '0px 0px -50px 0px', threshold: 0.1 }
+      { rootMargin: '0px 0px 120px 0px' }
     );
 
-    document.querySelectorAll('.fade-in').forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
-  });
+    const pending = Array.from(
+      document.querySelectorAll<HTMLElement>('.home section > .wrap')
+    ).filter((element) => element.getBoundingClientRect().top >= window.innerHeight);
 
-  function toggleMobileMenu() {
-    mobileMenuOpen = !mobileMenuOpen;
-  }
-
-  function closeMobileMenu() {
-    mobileMenuOpen = false;
-  }
-
-  type Shortcuts = {
-    key: string;
-    label: string;
-    action: () => void;
-  };
-
-  const prefersReducedMotion = (): boolean =>
-    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const scrollBehavior = (): ScrollBehavior => (prefersReducedMotion() ? 'auto' : 'smooth');
-
-  function jumpTo(id: string): void {
-    const target = document.getElementById(id);
-    if (target) {
-      target.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+    function revealNow(event: Event) {
+      const element = event.currentTarget as HTMLElement;
+      element.classList.remove('reveal-pending', 'reveal-in');
+      observer.unobserve(element);
     }
-  }
 
-  function focusInstallCta(): void {
-    const target = document.querySelector<HTMLElement>('#install [data-primary-cta]');
-    if (target) {
-      target.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
-      target.focus({ preventScroll: true });
-    } else {
-      jumpTo('install');
-    }
-  }
-
-  let lastFocused: HTMLElement | null = null;
-  let shortcutsCardEl = $state<HTMLDivElement>();
-
-  async function openShortcuts(): Promise<void> {
-    lastFocused = (document.activeElement as HTMLElement) ?? null;
-    shortcutsOpen = true;
-    await tick();
-    // Move focus into the dialog after the DOM flushes; tick() ensures the
-    // card is rendered and visible before focus, avoiding a race with Svelte's
-    // deferred effect scheduling.
-    shortcutsCardEl?.focus({ preventScroll: true });
-  }
-
-  function closeShortcuts(): void {
-    shortcutsOpen = false;
-    if (lastFocused) {
-      lastFocused.focus({ preventScroll: true });
-      lastFocused = null;
-    }
-  }
-
-  function toggleShortcuts(): void {
-    if (shortcutsOpen) {
-      closeShortcuts();
-    } else {
-      openShortcuts();
-    }
-  }
-
-  function isTypingTarget(el: EventTarget | null): boolean {
-    if (!(el instanceof HTMLElement)) return false;
-    const tag = el.tagName;
-    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
-  }
-
-  // Keep Tab focus cycling inside the dialog while it is open.
-  function trapTab(event: KeyboardEvent, container: HTMLElement): void {
-    const focusable = container.querySelectorAll<HTMLElement>(
-      'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])'
-    );
-    if (focusable.length === 0) {
-      event.preventDefault();
-      container.focus({ preventScroll: true });
-      return;
-    }
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    const active = document.activeElement;
-    if (event.shiftKey) {
-      if (active === first || !container.contains(active)) {
-        event.preventDefault();
-        last.focus({ preventScroll: true });
-      }
-    } else if (active === last || !container.contains(active)) {
-      event.preventDefault();
-      first.focus({ preventScroll: true });
-    }
-  }
-
-  const shortcuts: Shortcuts[] = [
-    { key: '/', label: 'Installer MissionPulse', action: focusInstallCta },
-    { key: 's', label: 'Aller au workflow', action: () => jumpTo('workflow') },
-    { key: 'p', label: 'Aller aux offres', action: () => jumpTo('plans') },
-    { key: '?', label: 'Afficher les raccourcis', action: toggleShortcuts },
-  ];
-
-  $effect(() => {
-    function onKeydown(event: KeyboardEvent) {
-      // Ignore when the user is typing somewhere, or using OS/browser modifiers.
-      if (isTypingTarget(event.target) || event.metaKey || event.ctrlKey || event.altKey) {
-        return;
-      }
-      // While the help overlay is open, only Esc and ? close it; Tab is trapped
-      // inside the dialog. All other global shortcuts are blocked.
-      if (shortcutsOpen) {
-        if (event.key === 'Escape' || event.key === '?') {
-          event.preventDefault();
-          closeShortcuts();
-        } else if (event.key === 'Tab') {
-          const overlay = document.querySelector('.shortcuts-overlay');
-          if (overlay instanceof HTMLElement) {
-            trapTab(event, overlay);
-          } else {
-            event.preventDefault();
-          }
+    // Reveal pending sections that are on screen but were not caught by the observer
+    // (scroll restoration after hydration, in-page anchor jumps).
+    function revealPendingInView() {
+      for (const element of pending) {
+        if (!element.classList.contains('reveal-pending')) continue;
+        const rect = element.getBoundingClientRect();
+        if (rect.top < window.innerHeight + 120 && rect.bottom > 0) {
+          element.classList.remove('reveal-pending');
+          element.classList.add('reveal-in');
+          observer.unobserve(element);
         }
-        return;
-      }
-      if (event.key === 'Escape') {
-        if (mobileMenuOpen) {
-          closeMobileMenu();
-        }
-        return;
-      }
-      const match = shortcuts.find((s) => s.key === event.key);
-      if (match) {
-        event.preventDefault();
-        match.action();
       }
     }
-    window.addEventListener('keydown', onKeydown);
-    return () => window.removeEventListener('keydown', onKeydown);
+
+    for (const element of pending) {
+      element.classList.add('reveal-pending');
+      element.addEventListener('focusin', revealNow, { once: true });
+      observer.observe(element);
+    }
+
+    window.addEventListener('scroll', revealPendingInView, { passive: true });
+    window.addEventListener('hashchange', revealPendingInView);
+    const frame = requestAnimationFrame(revealPendingInView);
+
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', revealPendingInView);
+      window.removeEventListener('hashchange', revealPendingInView);
+      for (const element of pending) {
+        element.removeEventListener('focusin', revealNow);
+        element.classList.remove('reveal-pending', 'reveal-in');
+      }
+    };
   });
 </script>
 
 <svelte:head>
   <title>{metaTitle}</title>
   <meta name="title" content={metaTitle} />
-  <meta
-    name="description"
-    content="4 plateformes. 1 feed. Tu décides. Free-Work, LeHibou, Hiway, Cherry Pick — radar scoré sur ta stack, ton TJM, ton remote. Dans le navigateur. Sans compte."
-  />
+  <meta name="description" content={socialDescription} />
   <meta
     name="keywords"
     content="missions freelance java, mission freelance spring boot, TJM développeur freelance, Free-Work LeHibou alternative, extension Chrome freelance, radar missions tech"
   />
   <meta name="author" content="MissionPulse" />
   <meta name="robots" content="index, follow" />
+  <link rel="canonical" href={canonicalUrl} />
 
   <!-- Open Graph / Facebook -->
   <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://missionpulse.app/" />
-  <meta property="og:title" content={metaTitle} />
+  <meta property="og:url" content={canonicalUrl} />
+  <meta property="og:title" content={socialTitle} />
   <meta property="og:description" content={socialDescription} />
-  <meta property="og:image" content="https://missionpulse.app/og-image.png" />
+  <meta property="og:image" content={socialImageUrl} />
+  <meta property="og:image:secure_url" content={socialImageUrl} />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content={socialTitle} />
   <meta property="og:locale" content="fr_FR" />
   <meta property="og:site_name" content="MissionPulse" />
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:url" content="https://missionpulse.app/" />
+  <meta name="twitter:url" content={canonicalUrl} />
   <meta name="twitter:title" content={metaTitle} />
   <meta name="twitter:description" content={socialDescription} />
-  <meta name="twitter:image" content="https://missionpulse.app/og-image.png" />
+  <meta name="twitter:image" content={socialImageUrl} />
+  <meta name="twitter:image:alt" content={socialTitle} />
 </svelte:head>
 
-<!-- Skip to content (keyboard users) -->
-<a href="#hero" class="skip-link">Aller au contenu</a>
+{#snippet installLink()}
+  <a class="action primary" href={chromeStoreUrl} data-primary-cta>Ajouter à Chrome — gratuit</a>
+{/snippet}
 
-<!-- Navigation -->
-<nav class="nav" class:nav--scrolled={scrolled} aria-label="Navigation principale">
-  <div class="container nav__container">
-    <a href="/" class="nav__brand" aria-label="MissionPulse - Accueil">
-      <div class="nav__logo">
-        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 128 128">
-          <polyline
-            points="18,64 38,64 46,44 54,84 64,38 74,78 82,52 90,64 110,64"
-            fill="none"
-            stroke="var(--color-text-primary)"
-            stroke-width="8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          ></polyline>
-        </svg>
-      </div>
-      <span class="nav__title">MissionPulse</span>
-    </a>
+{#snippet panel(file: string, alt: string)}
+  <figure class="shot">
+    <img src="/captures/{file}.png" {alt} width="840" height="1322" loading="lazy" />
+    <figcaption>Capture réelle · Données d'exemple</figcaption>
+  </figure>
+{/snippet}
 
-    <ul class="nav__menu">
-      <li><a href="#workflow" class="nav__link">Workflow</a></li>
-      <li><a href="#shortlist" class="nav__link">Shortlist</a></li>
-      <li><a href="#features" class="nav__link">Fonctionnalités</a></li>
-      <li><a href="#plans" class="nav__link">Offre</a></li>
-    </ul>
-
-    <div class="nav__actions">
-      <button
-        class="theme-toggle"
-        aria-label="Basculer le thème"
-        title={theme.preference === 'light'
-          ? 'Clair'
-          : theme.preference === 'dark'
-            ? 'Sombre'
-            : 'Système'}
-        onclick={() => theme.cycle()}
-      >
-        {#if theme.resolved === 'dark'}
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></svg
-          >
-        {:else}
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <circle cx="12" cy="12" r="4"></circle>
-            <path d="M12 2v2"></path>
-            <path d="M12 20v2"></path>
-            <path d="m4.93 4.93 1.41 1.41"></path>
-            <path d="m17.66 17.66 1.41 1.41"></path>
-            <path d="M2 12h2"></path>
-            <path d="M20 12h2"></path>
-            <path d="m6.34 17.66-1.41 1.41"></path>
-            <path d="m19.07 4.93-1.41 1.41"></path>
-          </svg>
-        {/if}
-      </button>
-      <a href={chromeStoreUrl} class="btn btn--ghost btn--sm">Installer</a>
-      <button
-        class="nav__mobile-toggle"
-        aria-label="Menu"
-        aria-expanded={mobileMenuOpen}
-        aria-controls="mobile-menu"
-        onclick={toggleMobileMenu}
-      >
-        <span></span>
-        <span></span>
-        <span></span>
-      </button>
-    </div>
-  </div>
-
-  <div
-    id="mobile-menu"
-    class="nav__mobile-menu"
-    class:is-open={mobileMenuOpen}
-    aria-hidden={!mobileMenuOpen}
-  >
-    <ul>
-      <li><a href="#workflow" onclick={closeMobileMenu}>Workflow</a></li>
-      <li><a href="#shortlist" onclick={closeMobileMenu}>Shortlist</a></li>
-      <li><a href="#features" onclick={closeMobileMenu}>Fonctionnalités</a></li>
-      <li><a href="#plans" onclick={closeMobileMenu}>Offre</a></li>
-
-      <li>
-        <a href={chromeStoreUrl} class="btn btn--primary" onclick={closeMobileMenu}>Installer</a>
-      </li>
-    </ul>
-  </div>
-</nav>
-
-<!-- Hero Section -->
-<section class="hero" id="hero">
-  <div class="container hero__container">
-    <div class="hero__content fade-in">
-      <div class="hero__badge">
-        <svg
-          width="12"
-          height="12"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <polygon points="5 3 19 12 5 21 5 3"></polygon>
-        </svg>
-        Radar quotidien · Scan gratuit
-      </div>
-
-      <h1 class="hero__title">
-        4 plateformes.<br />1 feed.<br /><span class="light-text">Tu décides.</span>
-      </h1>
-
-      <div class="hero__bottom-bar">
-        <p class="hero__description">
-          Free-Work, LeHibou, Hiway, Cherry Pick — radar scoré sur ta stack, ton TJM, ton remote.
-          Dans le navigateur. Sans compte.
-        </p>
-
-        <div class="hero__actions">
-          <a href={chromeStoreUrl} class="btn btn--primary btn--lg">{installCtaLabel}</a>
-          <a href="#shortlist" class="btn btn--secondary btn--lg">Voir la shortlist quotidienne</a>
-        </div>
-      </div>
-
-      <div class="hero__meta" aria-label="Positionnement MissionPulse">
-        <span class="hero__meta-item">Freelance tech · France & remote</span>
-      </div>
-    </div>
-  </div>
-</section>
-
-{#if showDeferredContent}
-  <!-- Product showcase -->
-  <section class="product-showcase" id="workflow" aria-label="Aperçu de MissionPulse">
-    <div class="container">
-      <div class="showcase-shell fade-in">
-        <div class="showcase-logos" aria-label="Plateformes scannées">
-          <img src="/logos/free-work.png" alt="Free-Work" width="112" height="40" />
-          <img src="/logos/lehibou.png" alt="LeHibou" width="112" height="40" />
-          <img src="/logos/hiway.png" alt="Hiway" width="112" height="40" />
-          <img src="/logos/cherry-pick.png" alt="Cherry Pick" width="112" height="40" />
-        </div>
-
-        <p class="showcase-caption">
-          L'extension livre le scan, le scoring{trackingLive ? ', le suivi de candidatures' : ''},
-          le radar TJM et le profil/CV — gratuitement, en local, sans compte.
-        </p>
-
-        <div class="showcase-tabs" aria-label="Étapes du workflow MissionPulse" role="tablist">
-          {#each showcaseSteps as step}
-            <button
-              id={`showcase-tab-${step.id}`}
-              class="showcase-tab"
-              class:showcase-tab--active={activeShowcaseStep === step.id}
-              type="button"
-              role="tab"
-              aria-selected={activeShowcaseStep === step.id}
-              aria-controls="showcase-panel"
-              onclick={() => (activeShowcaseStep = step.id)}>{step.label}</button
-            >
-          {/each}
-        </div>
-
-        <div
-          id="showcase-panel"
-          class="app-preview"
-          role="tabpanel"
-          aria-labelledby={`showcase-tab-${activeShowcaseStep}`}
-          aria-label="Aperçu du side panel MissionPulse"
-        >
-          <div class="app-preview__topbar">
-            <div>
-              <p class="app-preview__eyebrow">Side panel</p>
-              <h2 class="app-preview__title">
-                {#if activeShowcaseStep === 'scanner'}
-                  MissionPulse Feed
-                {:else if activeShowcaseStep === 'qualifier'}
-                  Pourquoi cette mission ?
-                {:else if activeShowcaseStep === 'comparer'}
-                  Comparateur local
-                {:else}
-                  Profil & CV locaux
-                {/if}
-              </h2>
-            </div>
-            <div class="app-preview__actions" aria-hidden="true">
-              <span></span>
-              <span></span>
-              <span></span>
-            </div>
-          </div>
-
-          <div class="app-preview__toolbar">
-            <span class="app-preview__tab app-preview__tab--active">
-              {#if activeShowcaseStep === 'scanner'}
-                Top missions
-              {:else if activeShowcaseStep === 'qualifier'}
-                Score détaillé
-              {:else if activeShowcaseStep === 'comparer'}
-                Gratuit
-              {:else}
-                Validation humaine
-              {/if}
-            </span>
-            <span class="app-preview__pill">
-              {#if activeShowcaseStep === 'scanner'}
-                Scan terminé
-              {:else if activeShowcaseStep === 'qualifier'}
-                Grade A
-              {:else if activeShowcaseStep === 'comparer'}
-                Arbitrage
-              {:else}
-                Local-first
-              {/if}
-            </span>
-            <span class="app-preview__toggle">Auto</span>
-          </div>
-
-          {#if activeShowcaseStep === 'scanner'}
-            <div class="app-preview__body">
-              <div class="score-flow" aria-label="Exemple de résumé du scan">
-                <p class="score-flow__example-badge">Exemple</p>
-                <article class="score-card">
-                  <span class="score-card__label">Trouvées</span>
-                  <strong>42</strong>
-                  <span>missions consolidées</span>
-                </article>
-                <article class="score-card">
-                  <span class="score-card__label">Dédupliquées</span>
-                  <strong>31</strong>
-                  <span>opportunités uniques</span>
-                </article>
-                <article class="score-card score-card--highlight">
-                  <span class="score-card__label">À contacter</span>
-                  <strong>8</strong>
-                  <span>scores supérieurs à 85</span>
-                </article>
-              </div>
-
-              <div class="mission-list" aria-label="Missions recommandées">
-                <div class="mission-list__header">
-                  <span>Mission</span>
-                  <span>Score</span>
-                  <span>TJM</span>
-                </div>
-                <article class="mission-row">
-                  <div>
-                    <strong>Lead Svelte / TypeScript</strong>
-                    <span>Free-Work · Remote hybride</span>
-                  </div>
-                  <mark>A</mark>
-                  <span>720€</span>
-                </article>
-                <article class="mission-row">
-                  <div>
-                    <strong>Architecte Frontend</strong>
-                    <span>LeHibou · Paris</span>
-                  </div>
-                  <mark>A</mark>
-                  <span>780€</span>
-                </article>
-                <article class="mission-row">
-                  <div>
-                    <strong>Fullstack Platform</strong>
-                    <span>Hiway · Remote</span>
-                  </div>
-                  <mark>A</mark>
-                  <span>690€</span>
-                </article>
-                <article class="mission-row">
-                  <div>
-                    <strong>Consultant Design System</strong>
-                    <span>Cherry Pick · Lyon</span>
-                  </div>
-                  <mark>B</mark>
-                  <span>650€</span>
-                </article>
-              </div>
-            </div>
-          {:else if activeShowcaseStep === 'qualifier'}
-            <div class="app-preview__body app-preview__body--detail">
-              <div class="score-flow" aria-label="Facteurs de qualification">
-                <article class="score-card score-card--highlight">
-                  <span class="score-card__label">Stack</span>
-                  <strong>A</strong>
-                  <span>Svelte, TypeScript, design system</span>
-                </article>
-                <article class="score-card">
-                  <span class="score-card__label">TJM</span>
-                  <strong>+120€</strong>
-                  <span>au-dessus de votre minimum</span>
-                </article>
-                <article class="score-card">
-                  <span class="score-card__label">Contrainte</span>
-                  <strong>Remote</strong>
-                  <span>compatible avec vos préférences</span>
-                </article>
-              </div>
-
-              <div class="insight-panel" aria-label="Explication du score">
-                <h3>Pourquoi elle matche</h3>
-                <p>
-                  MissionPulse transforme le scoring en critères lisibles pour décider vite, sans
-                  ouvrir chaque annonce une par une.
-                </p>
-                <div class="insight-meter">
-                  <span>Compétences clés</span>
-                  <strong>A</strong>
-                  <div><i class="insight-meter__bar insight-meter__bar--95"></i></div>
-                </div>
-                <div class="insight-meter">
-                  <span>TJM & durée</span>
-                  <strong>A</strong>
-                  <div><i class="insight-meter__bar insight-meter__bar--90"></i></div>
-                </div>
-                <div class="insight-meter">
-                  <span>Localisation</span>
-                  <strong>A</strong>
-                  <div><i class="insight-meter__bar insight-meter__bar--90"></i></div>
-                </div>
-                <ul class="insight-list">
-                  <li>Annonce senior sans signaux de régie bas niveau.</li>
-                  <li>Stack alignée avec votre profil prioritaire.</li>
-                  <li>Client final et durée longue détectés.</li>
-                </ul>
-              </div>
-            </div>
-          {:else if activeShowcaseStep === 'comparer'}
-            <div class="app-preview__body app-preview__body--wide">
-              <div class="compare-board" aria-label="Comparaison de missions">
-                <article class="compare-card compare-card--selected">
-                  <span class="compare-card__rank">#1</span>
-                  <h3>Lead Svelte</h3>
-                  <p>Free-Work · Remote hybride</p>
-                  <dl>
-                    <div>
-                      <dt>Score</dt>
-                      <dd>A</dd>
-                    </div>
-                    <div>
-                      <dt>TJM</dt>
-                      <dd>720€</dd>
-                    </div>
-                    <div>
-                      <dt>Durée</dt>
-                      <dd>12 mois</dd>
-                    </div>
-                  </dl>
-                </article>
-                <article class="compare-card">
-                  <span class="compare-card__rank">#2</span>
-                  <h3>Architecte Frontend</h3>
-                  <p>LeHibou · Paris</p>
-                  <dl>
-                    <div>
-                      <dt>Score</dt>
-                      <dd>A</dd>
-                    </div>
-                    <div>
-                      <dt>TJM</dt>
-                      <dd>780€</dd>
-                    </div>
-                    <div>
-                      <dt>Durée</dt>
-                      <dd>6 mois</dd>
-                    </div>
-                  </dl>
-                </article>
-                <article class="compare-card">
-                  <span class="compare-card__rank">#3</span>
-                  <h3>Fullstack Platform</h3>
-                  <p>Hiway · Remote</p>
-                  <dl>
-                    <div>
-                      <dt>Score</dt>
-                      <dd>A</dd>
-                    </div>
-                    <div>
-                      <dt>TJM</dt>
-                      <dd>690€</dd>
-                    </div>
-                    <div>
-                      <dt>Durée</dt>
-                      <dd>9 mois</dd>
-                    </div>
-                  </dl>
-                </article>
-              </div>
-
-              <div class="decision-panel" aria-label="Aide à la décision">
-                <h3>Décision assistée</h3>
-                <p>
-                  Shortlist, TJM et profil se croisent pour arbitrer les meilleures pistes,
-                  directement dans l'extension.
-                </p>
-                <div class="decision-row">
-                  <span>Meilleur fit profil</span><strong>Lead Svelte</strong>
-                </div>
-                <div class="decision-row">
-                  <span>Meilleur TJM</span><strong>Architecte Frontend</strong>
-                </div>
-                <div class="decision-row">
-                  <span>Moins de friction</span><strong>Full remote</strong>
-                </div>
-              </div>
-            </div>
-          {:else if activeShowcaseStep === 'prepare'}
-            <div class="app-preview__body app-preview__body--detail">
-              <div class="score-flow" aria-label="Profil de décision local">
-                <article class="score-card score-card--highlight">
-                  <span class="score-card__label">Profil</span>
-                  <strong>Local</strong>
-                  <span>stack, TJM, remote et séniorité</span>
-                </article>
-                <article class="score-card">
-                  <span class="score-card__label">CV</span>
-                  <strong>Structuré</strong>
-                  <span>expériences et compétences</span>
-                </article>
-                <article class="score-card">
-                  <span class="score-card__label">Shortlist</span>
-                  <strong>Top 3</strong>
-                  <span>missions gardées pour décision</span>
-                </article>
-              </div>
-
-              <div class="message-panel" aria-label="Décision manuelle">
-                <h3>Tu gardes la main</h3>
-                <p>
-                  Le score explique l’adéquation ; le profil et le CV restent disponibles dans
-                  l’extension. Tu choisis la mission à ouvrir sur la plateforme source.
-                </p>
-                <p>Aucun message n’est généré ni envoyé automatiquement.</p>
-                <div class="message-actions">
-                  <span>Profil local</span>
-                  <span>CV local</span>
-                </div>
-              </div>
-            </div>
-          {/if}
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Daily radar -->
-  <section class="daily-radar section" id="shortlist" aria-labelledby="daily-radar-title">
-    <div class="container">
-      <div class="daily-radar__layout">
-        <div class="daily-radar__content fade-in">
-          <p class="daily-radar__eyebrow">Shortlist quotidienne</p>
-          <h2 id="daily-radar-title" class="daily-radar__title">
-            Commencez par les missions Java, Spring Boot et frontend senior à ouvrir aujourd'hui.
-          </h2>
-          <p class="daily-radar__desc">
-            Chaque matin, MissionPulse sert le même réflexe produit: scanner les plateformes, isoler
-            les annonces au bon TJM, puis décider quoi ouvrir ou sauvegarder.
-          </p>
-          <div class="daily-radar__actions">
-            <a href={chromeStoreUrl} class="btn btn--primary btn--lg">Scanner mes plateformes</a>
-
-            <a
-              href="mailto:contact@missionpulse.app?subject=Shortlist%20quotidienne%20Java%20Spring%20Boot"
-              class="btn btn--secondary btn--lg">Recevoir la shortlist</a
-            >
-          </div>
-        </div>
-
-        <div class="radar-board fade-in fade-in-delay-2" aria-label="Exemple de shortlist">
-          <div class="radar-board__header">
-            <span>Shortlist Java / Spring Boot</span>
-            <strong>Ce matin</strong>
-          </div>
-          <article class="radar-row radar-row--hot">
-            <div>
-              <strong>Tech Lead Java / Spring Boot</strong>
-              <span>Client final · Remote hybride · 12 mois</span>
-            </div>
-            <mark>92</mark>
-            <span>780€</span>
-          </article>
-          <article class="radar-row">
-            <div>
-              <strong>Backend Kotlin / Kafka</strong>
-              <span>ESN sélective · Paris · Démarrage rapide</span>
-            </div>
-            <mark>87</mark>
-            <span>720€</span>
-          </article>
-          <article class="radar-row">
-            <div>
-              <strong>Fullstack TypeScript / Java</strong>
-              <span>Scale-up · Full remote · Produit B2B</span>
-            </div>
-            <mark>84</mark>
-            <span>690€</span>
-          </article>
-          <div class="radar-board__footer">
-            <span>Action suivante</span>
-            <strong>Ouvrir #1 sur la plateforme source</strong>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Fonctionnalités -->
-  <section class="features section" id="features">
-    <div class="container">
-      <div class="section-header">
-        <h2 class="section-title fade-in">Ce que vous obtenez</h2>
-        <p class="section-subtitle fade-in fade-in-delay-1">
-          Le score propose. Tu tranches. L'extension offre le scan, le scoring, le radar TJM et le
-          profil/CV, sans compte.
-        </p>
-      </div>
-
-      <ul class="feature-matrix fade-in fade-in-delay-1" aria-label="Capacités et offre de départ">
-        {#each featureMatrix as row (row.label)}
-          <li class="feature-matrix__row">
-            <span class="feature-matrix__label">
-              {row.label}
-              {#if row.note}<span class="feature-matrix__note">{row.note}</span>{/if}
-            </span>
-            <span class={`feature-matrix__tier feature-matrix__tier--${row.tier}`}>
-              {tierLabels[row.tier]}
-            </span>
-          </li>
-        {/each}
+<div class="home">
+  <a href="#hero" class="skip-link">Aller au contenu</a>
+  <nav aria-label="Navigation principale">
+    <div class="wrap">
+      <a class="brand" href="/">
+        <img src="/logos/missionpulse.png" alt="" width="28" height="28" />MissionPulse
+      </a>
+      <ul>
+        <li><a href="#fonctionnement">Fonctionnement</a></li>
+        <li><a href="#confidentialite">Confidentialité</a></li>
+        <li><a href="#questions">Questions</a></li>
       </ul>
+      <a class="action primary" href={chromeStoreUrl}>Ajouter à Chrome</a>
     </div>
-  </section>
+  </nav>
 
-  <!-- Comment ça marche -->
-  <section class="how-it-works section" id="how-it-works">
-    <div class="container">
-      <div class="section-header">
-        <h2 class="section-title fade-in">Démarrer en 3 minutes</h2>
-        <p class="section-subtitle fade-in fade-in-delay-1">
-          Installez, branchez vos sessions, le feed se remplit seul.
-        </p>
+  <main>
+    <section class="hero" id="hero">
+      <div class="wrap">
+        <div class="intro">
+          <p class="eyebrow">Extension Chrome gratuite · Freelance tech</p>
+          <h1>4 plateformes.<br /> 1 seul feed.</h1>
+          <p class="lede">
+            Free-Work, LeHibou, Hiway et Cherry Pick réunis dans un feed classé selon ta stack, ton
+            TJM et ton mode de travail. Sans compte.
+          </p>
+          <div class="actions">
+            {@render installLink()}
+            <a class="action secondary" href="#fonctionnement">Voir comment ça marche</a>
+          </div>
+          <p class="fine">Par défaut, tes données restent dans ton navigateur.</p>
+        </div>
+        <figure class="stage">
+          <div class="browser">
+            <div class="bar" aria-hidden="true"><i></i><i></i><i></i><span></span></div>
+            <div class="viewport">
+              <div class="page" aria-hidden="true">
+                <i></i><i></i><i></i><i></i><i></i><i></i>
+              </div>
+              <img
+                src="/captures/01b-feed-scrolled.png"
+                width="840"
+                height="1322"
+                fetchpriority="high"
+                alt="Missions LeHibou et Hiway notées A dans le panneau latéral de Chrome"
+              />
+            </div>
+          </div>
+          <figcaption>Capture réelle · Données d'exemple</figcaption>
+        </figure>
       </div>
+    </section>
 
-      <ol class="steps">
-        <li class="step fade-in fade-in-delay-1">
-          <span class="step__number" aria-hidden="true">1</span>
-          <div class="step__content">
-            <h3 class="step__title">Installez l'extension</h3>
-            <p class="step__desc">
-              Un clic depuis le Chrome Web Store. Compatible Chrome, Brave, Edge, Arc et Dia.
-            </p>
-          </div>
-        </li>
-        <li class="step fade-in fade-in-delay-2">
-          <span class="step__number" aria-hidden="true">2</span>
-          <div class="step__content">
-            <h3 class="step__title">Configurez votre profil</h3>
-            <p class="step__desc">
-              Stack, TJM cible, localisation, séniorité, préférences remote. Le scoring s'adapte à
-              vos critères.
-            </p>
-          </div>
-        </li>
-        <li class="step fade-in fade-in-delay-3">
-          <span class="step__number" aria-hidden="true">3</span>
-          <div class="step__content">
-            <h3 class="step__title">Connectez-vous aux plateformes</h3>
-            <p class="step__desc">
-              Connectez-vous normalement à Free-Work, LeHibou, etc. MissionPulse réutilise vos
-              sessions existantes.
-            </p>
-          </div>
-        </li>
-        <li class="step fade-in fade-in-delay-4">
-          <span class="step__number" aria-hidden="true">4</span>
-          <div class="step__content">
-            <h3 class="step__title">Ouvrez le side panel</h3>
-            <p class="step__desc">
-              Les missions arrivent classées par score. Filtrez, comparez et ouvrez celles qui
-              comptent.
-            </p>
-          </div>
-        </li>
-      </ol>
-    </div>
-  </section>
-
-  <!-- Offres -->
-  <section class="plans section" id="plans">
-    <div class="container">
-      <div class="section-header">
-        <h2 class="section-title fade-in">Une offre locale, sans compte</h2>
-        <p class="section-subtitle fade-in fade-in-delay-1">
-          Gratuit pour chasser. Sans compte, sans paiement. Le radar, le profil et le CV restent
-          dans l’extension ; les sessions plateforme restent dans votre navigateur.
-        </p>
-      </div>
-
-      <div class="plans__grid plans__grid--single" aria-label="Offre MissionPulse">
-        <article class="plan-card fade-in fade-in-delay-1">
-          <div class="plan-card__header">
-            <span class="plan-card__name">Gratuit</span>
-            <strong class="plan-card__price">0€</strong>
-            <p>
-              L'extension Chrome, gratuite. L'exécution plateforme reste locale dans votre
-              navigateur. Tout le kit freelance, sans compte.
-            </p>
-          </div>
-          <ul class="plan-card__list">
-            <li>Scan des 4 plateformes depuis vos sessions navigateur existantes.</li>
-            <li>Feed centralisé avec recherche, filtres, tri, nouveautés et favoris.</li>
-            <li>Scoring de pertinence, déduplication et comparateur de missions.</li>
+    <section id="platforms" aria-label="Sources">
+      <div class="wrap">
+        <p>Les missions de tes 4 plateformes, scannées depuis tes sessions Chrome existantes.</p>
+        <ul>
+          {#each platforms as platform (platform.name)}
             <li>
-              Assistant profil et CV{trackingLive
-                ? ' et suivi de candidatures (pipeline, notes, relances)'
-                : ''}.
+              <img src={platform.logo} alt="" width="30" height="30" loading="lazy" />
+              {platform.name}
             </li>
-            <li>Radar TJM par stack et scoring sémantique local via Gemini Nano.</li>
-            <li>Exports JSON, CSV et Markdown avec les filtres appliqués.</li>
+          {/each}
+        </ul>
+      </div>
+    </section>
+
+    <section class="feature" id="score">
+      <div class="wrap" id="features">
+        <div>
+          <p class="kicker">Score</p>
+          <h2>Le score explique.<br /> Tu décides.</h2>
+          <p>
+            Chaque mission reçoit une note de A à F selon ta stack, ton TJM et ton mode de travail.
+            « Pourquoi cette note ? » détaille les critères qui pèsent. La décision reste la tienne.
+          </p>
+          <ul>
+            <li>Note lisible d'un coup d'œil, de A à F</li>
+            <li>Points forts et limites détaillés</li>
+            <li>Ouverture directe sur la plateforme d'origine</li>
           </ul>
-          <a href={chromeStoreUrl} class="btn btn--primary btn--lg">Installer gratuitement</a>
-        </article>
-      </div>
-    </div>
-  </section>
-
-  <!-- Plateformes -->
-  <section class="platforms section" id="platforms">
-    <div class="container">
-      <div class="section-header">
-        <h2 class="section-title fade-in">4 plateformes sources</h2>
-        <p class="section-subtitle fade-in fade-in-delay-1">
-          Un radar, pas quatre onglets. Les principales sources de missions freelance tech en
-          France, dans un seul feed.
-        </p>
-      </div>
-
-      <ul class="platform-strip fade-in fade-in-delay-1" aria-label="Plateformes sources">
-        {#each platforms as p (p.name)}
-          <li class="platform-strip__item">
-            <img
-              class="platform-strip__logo"
-              src={p.logo}
-              alt={p.name}
-              width="40"
-              height="40"
-              loading="lazy"
-            />
-            <span class="platform-strip__name">{p.name}</span>
-          </li>
-        {/each}
-      </ul>
-    </div>
-  </section>
-
-  <!-- CTA -->
-  <section class="cta section" id="install">
-    <div class="container">
-      <div class="cta__card fade-in">
-        <div class="cta__content">
-          <h2 class="cta__title">Prêt à installer votre radar mission ?</h2>
-          <p class="cta__desc">
-            Exécution navigateur, scan gratuit et zéro tracking publicitaire. Le radar TJM, le
-            profil/CV et la shortlist restent dans l'extension.
-          </p>
-          <p class="cta__proof">
-            <span class="cta__proof-dot" aria-hidden="true"></span>
-            Le même classement à chaque scan — scoring déterministe, aucune opacité, aucun tirage aléatoire.
-            Vos 4 plateformes, scannées depuis vos sessions existantes.
-          </p>
-          <a
-            href={chromeStoreUrl}
-            class="btn btn--primary btn--lg"
-            target={chromeStoreIsExternal ? '_blank' : undefined}
-            rel={chromeStoreIsExternal ? 'noopener noreferrer' : undefined}
-            data-primary-cta
-          >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="7 10 12 15 17 10"></polyline>
-              <line x1="12" y1="15" x2="12" y2="3"></line>
-            </svg>
-            {installCtaLabel}
-          </a>
         </div>
+        {@render panel(
+          '02-mission-detail',
+          'Détail d’une mission React avec sa note A, son TJM et sa plateforme d’origine'
+        )}
       </div>
-    </div>
-  </section>
+    </section>
 
-  <!-- Footer -->
-  <footer class="footer">
-    <div class="container">
-      <div class="footer__content">
-        <div class="footer__brand">
-          <div class="footer__logo">
-            <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 128 128">
-              <polyline
-                points="18,64 38,64 46,44 54,84 64,38 74,78 82,52 90,64 110,64"
-                fill="none"
-                stroke="var(--color-text-primary)"
-                stroke-width="8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              ></polyline>
-            </svg>
+    <section class="feature reverse" id="profil">
+      <div class="wrap">
+        <div>
+          <p class="kicker">Profil</p>
+          <h2>Ton profil,<br /> ton classement.</h2>
+          <p>
+            Indique ta stack, ton TJM minimum et tes préférences de télétravail. Le feed se
+            réordonne selon tes critères, pas selon l'ordre d'une plateforme.
+          </p>
+        </div>
+        {@render panel(
+          '03-filters-settings',
+          'Profil freelance avec la stack React, le TJM minimum et le mode hybride'
+        )}
+      </div>
+    </section>
+
+    <section class="feature" id="alertes">
+      <div class="wrap">
+        <div>
+          <p class="kicker">Alertes</p>
+          <h2>Tes alertes,<br /> tes critères.</h2>
+          <p>
+            Choisis une note minimale, un TJM et des stacks requises. Dès qu'une mission correspond,
+            Chrome te prévient par notification et badge sur l'icône — sans e-mail ni compte.
+          </p>
+          <ul>
+            <li>Notification Chrome et badge sur l'icône</li>
+            <li>Résumé quotidien à 9 h en notification Chrome</li>
+            <li>Mise en pause en un clic</li>
+          </ul>
+        </div>
+        {@render panel(
+          '04-alerts',
+          'Réglages des alertes avec une note minimale B et une pause temporaire'
+        )}
+      </div>
+    </section>
+
+    {#if trackingLive}
+      <section class="feature reverse tracking-section" id="suivi">
+        <div class="wrap">
+          <div>
+            <p class="kicker">Suivi</p>
+            <h2 id="suivi-title">De la mission<br /> à la candidature.</h2>
+            <p>
+              Suis chaque opportunité sans tableur parallèle : passe une mission en suivi, note ton
+              avancement et retrouve toutes tes candidatures au même endroit.
+            </p>
           </div>
-          <span class="footer__title">Mission<span>Pulse</span></span>
+          <figure class="tracking">
+            <div class="tracking-pair">
+              <figure class="tracking-half">
+                <div class="shot tracking-shot">
+                  <img
+                    src="/captures/suivi-candidatures-dossier.png"
+                    width="840"
+                    height="1800"
+                    loading="lazy"
+                    alt="Dossier de candidature envoyée, relance planifiée et historique des décisions"
+                  />
+                </div>
+                <figcaption>Données d'exemple</figcaption>
+              </figure>
+              <figure class="tracking-half">
+                <div class="shot tracking-shot">
+                  <img
+                    src="/captures/suivi-candidatures-avancement.png"
+                    width="840"
+                    height="1806"
+                    loading="lazy"
+                    alt="Activité, étapes et avancement des candidatures, avec le tableau des dossiers"
+                  />
+                </div>
+                <figcaption>Données d'exemple</figcaption>
+              </figure>
+            </div>
+          </figure>
         </div>
+      </section>
+    {/if}
 
-        <nav class="footer__links" aria-label="Navigation footer">
-          <a href="/privacy" class="footer__link">Confidentialité</a>
-          <a
-            href="https://github.com/guyghost/pulse"
-            class="footer__link"
-            target="_blank"
-            rel="noopener noreferrer">GitHub</a
-          >
-          <a href="mailto:contact@missionpulse.app" class="footer__link">Contact</a>
-        </nav>
-
-        <p class="footer__stack">
-          Svelte 5 · TypeScript · Chrome MV3 · Gemini Nano · Tailwind 4 · Architecture local-first
-        </p>
-
-        <p class="footer__shortcuts">
-          <kbd>/</kbd> installer · <kbd>s</kbd> workflow · <kbd>p</kbd> offres · <kbd>?</kbd> aide
-        </p>
-
-        <p class="footer__copy">MissionPulse — 2026. Open source.</p>
+    <section class="steps" id="fonctionnement">
+      <div class="wrap" id="how-it-works">
+        <p class="kicker">Fonctionnement</p>
+        <h2>Prêt en trois étapes.</h2>
+        <ol>
+          <li>
+            <h3>Ajoute l'extension</h3>
+            <p>Depuis le Chrome Web Store. Aucun compte à créer.</p>
+          </li>
+          <li>
+            <h3>Règle ton profil</h3>
+            <p>Stack, TJM minimum, télétravail. Modifiable à tout moment.</p>
+          </li>
+          <li>
+            <h3>Ouvre le panneau</h3>
+            <p>
+              Reste connecté normalement à tes plateformes. MissionPulse scanne et classe les
+              missions.
+            </p>
+          </li>
+        </ol>
       </div>
+    </section>
+
+    <section class="privacy" id="confidentialite">
+      <div class="wrap">
+        <h2>Par défaut,<br /> tout reste en local.</h2>
+        <p class="lede">Tes missions, ton profil et tes réglages restent dans ton navigateur.</p>
+        <div class="privacy-grid">
+          <div>
+            <h3>Sans compte</h3>
+            <p>
+              Pas d'inscription. MissionPulse s'appuie sur tes sessions ouvertes dans Chrome, sans
+              enregistrer tes identifiants.
+            </p>
+          </div>
+          <div>
+            <h3>Dans ton navigateur</h3>
+            <p>Scan, classement et stockage s'exécutent dans Chrome, sur ton ordinateur.</p>
+          </div>
+          <div>
+            <h3>Tes données, tes fichiers</h3>
+            <p>
+              Exporte tes données en JSON, CSV ou Markdown, et sauvegarde-les en local quand tu
+              veux.
+            </p>
+          </div>
+        </div>
+        <p class="exception">
+          <strong>Une exception, clairement indiquée :</strong> si tu actives la classification par IA
+          avec ta propre clé Vercel AI Gateway, seuls le titre, les technologies, le mode de travail et
+          la description de l'annonce sont envoyés à ce service, sans conservation côté fournisseur (la
+          description d'une annonce peut toutefois mentionner un tarif ou un lieu). Ton profil, tes cookies,
+          ton TJM et ta localisation ne sont jamais transmis.
+        </p>
+        <a href="/privacy">Lire la politique de confidentialité ›</a>
+      </div>
+    </section>
+
+    <section class="faq" id="questions">
+      <div class="wrap">
+        <h2>Questions<br /> fréquentes</h2>
+        <dl>
+          <dt>MissionPulse est-il gratuit ?</dt>
+          <dd>Oui. L'extension est gratuite et ne demande ni compte ni paiement.</dd>
+          <dt>L'IA choisit-elle les missions à ma place ?</dt>
+          <dd>
+            Non. La note de A à F t'aide à trier vite, avec son explication critère par critère.
+            C'est toi qui décides.
+          </dd>
+          <dt>Dois-je donner mes identifiants ?</dt>
+          <dd>
+            Non. Tu te connectes normalement aux plateformes dans Chrome ; l'extension n'enregistre
+            aucun mot de passe.
+          </dd>
+          <dt>Quels navigateurs sont compatibles ?</dt>
+          <dd>Google Chrome (version 114 ou ultérieure).</dd>
+        </dl>
+      </div>
+    </section>
+
+    <section class="final" id="install">
+      <div class="wrap">
+        <h2>4 plateformes. 1 seul feed.</h2>
+        <div class="actions">{@render installLink()}</div>
+        <p class="fine">Open source · Licence MIT</p>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap">
+      <span class="brand">
+        <img
+          src="/logos/missionpulse.png"
+          alt=""
+          width="22"
+          height="22"
+          loading="lazy"
+        />MissionPulse
+      </span>
+      <a href="/privacy">Confidentialité</a>
+      <a href="https://github.com/guyghost/pulse" target="_blank" rel="noopener noreferrer">
+        GitHub
+      </a>
+      <a href="mailto:contact@missionpulse.app">Contact</a>
+      <span class="copyright">© 2026 Lukaya</span>
     </div>
   </footer>
-{/if}
-
-<!-- Keyboard shortcuts help -->
-<div
-  class="shortcuts-overlay"
-  class:is-open={shortcutsOpen}
-  role="dialog"
-  aria-modal={shortcutsOpen ? 'true' : 'false'}
-  aria-label="Raccourcis clavier"
-  aria-hidden={!shortcutsOpen}
->
-  <div class="shortcuts-card" bind:this={shortcutsCardEl} tabindex="-1">
-    <div class="shortcuts-card__header">
-      <h2 class="shortcuts-card__title">Raccourcis clavier</h2>
-      <button class="shortcuts-card__close" aria-label="Fermer" onclick={closeShortcuts}>
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <path d="M18 6 6 18"></path>
-          <path d="m6 6 12 12"></path>
-        </svg>
-      </button>
-    </div>
-    <ul class="shortcuts-list">
-      {#each shortcuts as s (s.key)}
-        <li>
-          <kbd>{s.key}</kbd>
-          <span>{s.label}</span>
-        </li>
-      {/each}
-      <li>
-        <kbd>Esc</kbd>
-        <span>Fermer ce panneau ou le menu mobile</span>
-      </li>
-    </ul>
-  </div>
 </div>
+
+<style>
+  .home {
+    --ink: #0c0a09;
+    --ink2: #44403c;
+    --muted: #57534d;
+    --line: #e2e0dd;
+    --alt: #f5f5f4;
+    --blue: #0b64e9;
+    --blue-ink: #0a56c9;
+    font-family: Geist, Inter, sans-serif;
+    color: var(--ink);
+    background: white;
+    color-scheme: light;
+    font-size: 17px;
+    line-height: 1.55;
+  }
+  h1,
+  h2,
+  h3,
+  p {
+    color: inherit;
+  }
+  h3 {
+    line-height: inherit;
+    font-weight: 700;
+  }
+  ul {
+    list-style: none;
+  }
+  .wrap {
+    max-width: 1120px;
+    scroll-margin-top: 80px;
+    margin: 0 auto;
+    padding: 0 40px;
+  }
+  a,
+  a:hover {
+    color: inherit;
+    text-decoration: none;
+  }
+  .skip-link,
+  .skip-link:hover {
+    color: var(--color-surface-white);
+  }
+  .action {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 0 22px;
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: 16px;
+  }
+  .primary {
+    background: var(--blue);
+    color: #fff;
+  }
+  .primary:hover {
+    background: var(--blue-ink);
+    color: #fff;
+  }
+  a:hover:not(.primary) {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .secondary {
+    color: var(--blue-ink);
+  }
+  .secondary::after {
+    content: '›';
+    font-size: 20px;
+    line-height: 1;
+  }
+  nav {
+    position: sticky;
+    top: 0;
+    background: rgba(255, 255, 255, 0.96);
+    border-bottom: 1px solid var(--line);
+    z-index: 5;
+  }
+  nav .wrap {
+    display: flex;
+    align-items: center;
+    min-height: 64px;
+    gap: 32px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 18px;
+    letter-spacing: -0.01em;
+  }
+  .brand img {
+    border-radius: 7px;
+  }
+  nav ul {
+    display: flex;
+    gap: 28px;
+    margin-left: auto;
+    font-size: 15px;
+    color: var(--ink2);
+  }
+  nav .action {
+    min-height: 38px;
+    font-size: 14px;
+    padding: 0 16px;
+  }
+  .hero {
+    padding: 88px 0 0;
+    text-align: center;
+  }
+  .eyebrow {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--muted);
+    letter-spacing: 0.02em;
+  }
+  h1 {
+    font-size: clamp(44px, 8vw, 76px);
+    line-height: 1.04;
+    letter-spacing: -0.035em;
+    font-weight: 700;
+    margin: 18px auto 22px;
+    max-width: 900px;
+  }
+  .lede {
+    font-size: 21px;
+    line-height: 1.5;
+    color: var(--ink2);
+    max-width: 660px;
+    margin: 0 auto;
+  }
+  .actions {
+    display: flex;
+    gap: 16px;
+    justify-content: center;
+    margin: 34px 0 14px;
+    align-items: center;
+  }
+  .fine {
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .stage {
+    margin: 56px auto 0;
+    position: relative;
+    max-width: 1000px;
+    height: 560px;
+    background: var(--alt);
+    border-radius: 28px 28px 0 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-bottom: 0;
+  }
+  .browser {
+    position: absolute;
+    left: 40px;
+    right: 40px;
+    top: 40px;
+    bottom: 0;
+    background: #fff;
+    border-radius: 14px 14px 0 0;
+    border: 1px solid var(--line);
+    border-bottom: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .bar {
+    height: 25px;
+    flex-shrink: 0;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    padding: 0 14px;
+    gap: 7px;
+  }
+  .bar i {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: #dcdad7;
+    display: block;
+  }
+  .bar span {
+    margin-left: 18px;
+    height: 24px;
+    flex: 0 0 340px;
+    border-radius: 7px;
+    background: var(--alt);
+  }
+  .viewport {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+  }
+  .page {
+    flex: 1;
+    padding: 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .page i {
+    display: block;
+    height: 12px;
+    border-radius: 6px;
+    background: #efeeec;
+  }
+  .page i:nth-child(1) {
+    width: 60%;
+  }
+  .page i:nth-child(2) {
+    width: 85%;
+  }
+  .page i:nth-child(3) {
+    width: 72%;
+  }
+  .page i:nth-child(4) {
+    width: 40%;
+    margin-top: 18px;
+  }
+  .page i:nth-child(5) {
+    width: 78%;
+  }
+  .page i:nth-child(6) {
+    width: 66%;
+  }
+  .viewport img {
+    width: 420px;
+    align-self: flex-start;
+    border-left: 1px solid var(--line);
+  }
+
+  .stage figcaption,
+  .shot figcaption {
+    position: absolute;
+    right: 52px;
+    bottom: 14px;
+    font-size: 12px;
+    color: var(--muted);
+    background: #fff;
+    border: 1px solid var(--line);
+    padding: 3px 10px;
+    border-radius: 999px;
+  }
+  #platforms {
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    padding: 30px 0;
+  }
+  #platforms .wrap {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  #platforms p {
+    font-size: 15px;
+    color: var(--muted);
+    max-width: 260px;
+  }
+  #platforms ul {
+    display: flex;
+    gap: 44px;
+  }
+  #platforms li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 600;
+    font-size: 17px;
+  }
+  #platforms ul img {
+    width: 30px;
+    height: 30px;
+    object-fit: contain;
+  }
+  .feature,
+  .steps,
+  .privacy,
+  .faq,
+  .final {
+    padding: 120px 0;
+  }
+  .feature.reverse {
+    background: var(--alt);
+  }
+  .feature .wrap {
+    display: grid;
+    grid-template-columns: 1fr min(40vw, 420px);
+    gap: clamp(36px, 28vw - 218px, 96px);
+    align-items: center;
+  }
+  .feature.reverse .wrap {
+    grid-template-columns: min(40vw, 420px) 1fr;
+  }
+  .reverse .wrap > div {
+    order: 2;
+  }
+  .kicker {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--blue-ink);
+    margin-bottom: 14px;
+  }
+  h2 {
+    font-size: clamp(34px, 4.3vw, 48px);
+    line-height: 1.08;
+    letter-spacing: -0.03em;
+    font-weight: 700;
+    margin-bottom: 20px;
+  }
+  .feature h2 + p {
+    font-size: 19px;
+    color: var(--ink2);
+    max-width: 520px;
+  }
+  .feature ul {
+    margin-top: 26px;
+    display: grid;
+    gap: 12px;
+    font-size: 16px;
+    color: var(--ink2);
+  }
+  .feature li {
+    padding-left: 26px;
+    position: relative;
+  }
+  .feature li::before {
+    content: '';
+    position: absolute;
+    left: 2px;
+    top: 9px;
+    width: 12px;
+    height: 7px;
+    border-left: 2px solid var(--blue);
+    border-bottom: 2px solid var(--blue);
+    transform: rotate(-45deg);
+  }
+  .shot {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 3/4;
+    border-radius: 20px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    background: #fff;
+    box-shadow:
+      0 1px 2px rgba(12, 10, 9, 0.04),
+      0 18px 40px -24px rgba(12, 10, 9, 0.18);
+  }
+  .shot img {
+    width: 100%;
+    height: auto;
+  }
+  .shot figcaption {
+    right: 12px;
+    bottom: 12px;
+  }
+  .tracking-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+  .tracking-shot {
+    aspect-ratio: auto;
+  }
+  .tracking-shot img {
+    display: block;
+  }
+  .tracking-section .wrap {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 640px);
+  }
+  .tracking-section.reverse .wrap {
+    grid-template-columns: minmax(0, 640px) minmax(0, 1fr);
+  }
+  .tracking-half {
+    margin: 0;
+    min-width: 0;
+  }
+  .tracking figcaption {
+    margin-top: 10px;
+    color: var(--muted);
+    font-size: 14px;
+    text-align: center;
+  }
+  .steps {
+    text-align: center;
+  }
+  .steps ol {
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 28px;
+    margin-top: 56px;
+    text-align: left;
+  }
+  .steps li {
+    border-top: 1px solid var(--ink);
+    padding-top: 22px;
+  }
+  .steps li::before {
+    content: counter(list-item);
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .steps h3 {
+    font-size: 22px;
+    letter-spacing: -0.01em;
+    margin: 8px 0;
+  }
+  .steps li p {
+    font-size: 16px;
+    color: var(--ink2);
+  }
+  .privacy {
+    background: var(--ink);
+    color: var(--alt);
+  }
+  .privacy h2 {
+    color: #fff;
+  }
+  .privacy .lede {
+    color: #d6d3d1;
+    margin: 0;
+  }
+  .privacy-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 40px;
+    margin-top: 56px;
+  }
+  .privacy-grid h3 {
+    font-size: 20px;
+    margin-bottom: 8px;
+    color: #fff;
+  }
+  .privacy-grid p {
+    font-size: 16px;
+    color: #d6d3d1;
+  }
+  .exception {
+    margin-top: 48px;
+    padding: 18px 20px;
+    border: 1px solid #3a3633;
+    border-radius: 14px;
+    font-size: 15px;
+    color: #e7e5e4;
+    max-width: 820px;
+  }
+  .exception strong {
+    color: #fff;
+  }
+  .privacy a {
+    display: inline-block;
+    margin-top: 22px;
+    color: #93c5fd;
+    font-weight: 600;
+  }
+  .faq .wrap {
+    display: grid;
+    grid-template-columns: min(32vw, 360px) 1fr;
+    gap: min(7vw, 80px);
+  }
+  .faq dl {
+    border-top: 1px solid var(--line);
+  }
+  .faq dt {
+    font-weight: 600;
+    font-size: 19px;
+    padding: 22px 0 6px;
+  }
+  .faq dd {
+    color: var(--ink2);
+    font-size: 16px;
+    padding-bottom: 22px;
+    border-bottom: 1px solid var(--line);
+  }
+  .final {
+    background: var(--alt);
+    text-align: center;
+  }
+  .final h2 {
+    font-size: clamp(38px, 6vw, 56px);
+  }
+  footer {
+    padding: 36px 0;
+    font-size: 14px;
+    color: var(--muted);
+    border-top: 1px solid var(--line);
+  }
+  footer .wrap {
+    display: flex;
+    gap: 28px;
+    align-items: center;
+  }
+  footer .copyright {
+    margin-left: auto;
+  }
+  footer .brand {
+    font-size: 15px;
+  }
+  a:focus-visible {
+    outline: 3px solid var(--blue);
+    outline-offset: 4px;
+  }
+  .privacy a:focus-visible {
+    outline-color: #93c5fd;
+  }
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    .intro {
+      animation: enter 0.6s ease;
+    }
+    :global(.reveal-pending) {
+      opacity: 0;
+      transform: translateY(20px);
+    }
+    :global(.reveal-in) {
+      animation: enter 0.6s ease-out;
+    }
+    @keyframes enter {
+      from {
+        opacity: 0;
+        transform: translateY(20px);
+      }
+    }
+  }
+  @media print {
+    :global(.reveal-pending) {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @media (max-width: 1000px) {
+    #platforms .wrap {
+      gap: 20px;
+    }
+    #platforms ul {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px 28px;
+    }
+  }
+  @media (max-width: 850px) {
+    nav ul {
+      display: none;
+    }
+    nav .action {
+      margin-left: auto;
+    }
+    .wrap {
+      padding: 0 20px;
+    }
+    .feature .wrap,
+    .feature.reverse .wrap {
+      grid-template-columns: 100%;
+      gap: 36px;
+    }
+    .reverse .wrap > div {
+      order: 0;
+    }
+    .shot {
+      width: min(100%, 420px);
+      margin: 0 auto;
+    }
+    .tracking {
+      width: min(100%, 640px);
+      margin: 0 auto;
+    }
+    .faq .wrap {
+      grid-template-columns: 1fr;
+      gap: 24px;
+    }
+    .steps ol,
+    .privacy-grid {
+      grid-template-columns: 1fr;
+      gap: 28px;
+    }
+    footer .wrap {
+      flex-wrap: wrap;
+      gap: 14px 22px;
+    }
+    .feature,
+    .steps,
+    .privacy,
+    .faq,
+    .final {
+      padding: 72px 0;
+    }
+  }
+  @media (max-width: 639px) {
+    .tracking-pair {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+    }
+    .tracking,
+    .tracking-shot {
+      width: 100%;
+      max-width: none;
+      margin: 0;
+    }
+    .shot.tracking-shot {
+      aspect-ratio: auto;
+    }
+  }
+  @media (max-width: 600px) {
+    .home {
+      font-size: 16px;
+    }
+    nav .wrap {
+      gap: 8px;
+    }
+    .hero {
+      padding-top: 48px;
+    }
+    h1 {
+      font-size: min(11.3vw, 44px);
+      margin: 14px auto 16px;
+    }
+    .lede {
+      text-wrap: balance;
+      font-size: 18px;
+    }
+    .actions {
+      flex-direction: column;
+      gap: 10px;
+      margin: 26px 0 10px;
+    }
+    .actions .primary {
+      width: 100%;
+    }
+    .stage {
+      margin-top: 36px;
+      height: min(133.34vw, 520px);
+      border-radius: 22px 22px 0 0;
+      max-width: 462px;
+    }
+    .browser {
+      left: 20px;
+      right: 20px;
+      top: 24px;
+      border-radius: 12px 12px 0 0;
+    }
+    .bar span {
+      flex: 1;
+      min-width: 0;
+    }
+    .page {
+      display: none;
+    }
+    .page i:nth-child(1) {
+      width: 60%;
+    }
+    .page i:nth-child(2) {
+      width: 85%;
+    }
+    .page i:nth-child(3) {
+      width: 72%;
+    }
+    .page i:nth-child(4) {
+      width: 40%;
+      margin-top: 18px;
+    }
+    .page i:nth-child(5) {
+      width: 78%;
+    }
+    .page i:nth-child(6) {
+      width: 66%;
+    }
+    .viewport img {
+      width: 100%;
+      border-left: 0;
+    }
+    .stage figcaption {
+      right: 30px;
+    }
+    #platforms .wrap {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 18px;
+    }
+
+    h2 {
+      font-size: 34px;
+    }
+    .feature h2 + p {
+      font-size: 17px;
+    }
+    .shot {
+      aspect-ratio: 35/47;
+    }
+    .shot.tracking-shot {
+      aspect-ratio: auto;
+    }
+
+    .final h2 {
+      text-wrap: balance;
+      font-size: 38px;
+    }
+  }
+  @media (max-width: 365px) {
+    nav .brand {
+      gap: 6px;
+      font-size: 16px;
+    }
+    nav .action {
+      padding: 0 10px;
+      font-size: 13px;
+    }
+    nav .wrap {
+      padding: 0 12px;
+    }
+    #platforms ul {
+      gap: 16px;
+    }
+    #platforms li {
+      font-size: 15px;
+      gap: 6px;
+    }
+    h2 {
+      font-size: 30px;
+    }
+  }
+</style>

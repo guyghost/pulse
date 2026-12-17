@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EXTENSION_SURFACE_FLAGS } from '@pulse/domain';
+import { render } from 'svelte/server';
+import Home from '../src/routes/+page.svelte';
 
 const testDir = dirname(fileURLToPath(import.meta.url));
 const landingDir = resolve(testDir, '..');
@@ -14,13 +16,19 @@ describe('landing / extension surface flag alignment', () => {
     expect(homePage).toContain('const trackingLive = EXTENSION_SURFACE_FLAGS.applications');
   });
 
-  it('only constructs the tracking feature row when the extension ships it', () => {
-    expect(homePage).toContain('...(trackingLive');
-
-    if (!EXTENSION_SURFACE_FLAGS.applications) {
-      expect(homePage).not.toContain("tier: 'soon'");
-      expect(homePage).not.toContain('En cours d’activation');
+  it('only renders the tracking section and capture when the extension ships it', () => {
+    const { body } = render(Home);
+    expect(homePage).toContain('{#if trackingLive}');
+    for (const marker of [
+      'id="suivi"',
+      'De la mission',
+      'suivi-candidatures-dossier.png',
+      'suivi-candidatures-avancement.png',
+    ]) {
+      expect(body.includes(marker)).toBe(EXTENSION_SURFACE_FLAGS.applications);
     }
+    expect(homePage).not.toContain("tier: 'soon'");
+    expect(body).not.toContain('En cours d’activation');
   });
 
   it('omits the connected layer entirely while its launch flag is off', () => {
