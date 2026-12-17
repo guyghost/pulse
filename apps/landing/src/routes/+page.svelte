@@ -20,7 +20,9 @@
     { name: 'Cherry Pick', logo: '/logos/cherry-pick.png' },
   ];
 
-  // Animate only on entry. Content stays visible even if the observer never runs.
+  // Progressive enhancement: below-the-fold sections are hidden by JavaScript only
+  // once the observer is ready, then revealed before they enter the viewport, so
+  // content never disappears after becoming visible. Without JS everything stays visible.
   $effect(() => {
     if (
       typeof IntersectionObserver !== 'function' ||
@@ -29,29 +31,41 @@
       return;
     }
 
-    const observer = new IntersectionObserver((entries) => {
-      for (const { target, isIntersecting } of entries) {
-        if (!isIntersecting) continue;
-        observer.unobserve(target);
-        if (!target.matches(':focus-within')) {
-          target.animate(
-            [
-              { opacity: 0, transform: 'translateY(20px)' },
-              { opacity: 1, transform: 'none' },
-            ],
-            {
-              duration: 600,
-              easing: 'ease-out',
-            }
-          );
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const { target, isIntersecting } of entries) {
+          if (!isIntersecting) continue;
+          target.classList.remove('reveal-pending');
+          target.classList.add('reveal-in');
+          observer.unobserve(target);
         }
-      }
-    });
+      },
+      { rootMargin: '0px 0px 120px 0px' }
+    );
 
-    for (const element of document.querySelectorAll('.home section > .wrap')) {
-      if (element.getBoundingClientRect().top >= window.innerHeight) observer.observe(element);
+    const pending = Array.from(
+      document.querySelectorAll<HTMLElement>('.home section > .wrap')
+    ).filter((element) => element.getBoundingClientRect().top >= window.innerHeight);
+
+    function revealNow(event: Event) {
+      const element = event.currentTarget as HTMLElement;
+      element.classList.remove('reveal-pending', 'reveal-in');
+      observer.unobserve(element);
     }
-    return () => observer.disconnect();
+
+    for (const element of pending) {
+      element.classList.add('reveal-pending');
+      element.addEventListener('focusin', revealNow, { once: true });
+      observer.observe(element);
+    }
+
+    return () => {
+      observer.disconnect();
+      for (const element of pending) {
+        element.removeEventListener('focusin', revealNow);
+        element.classList.remove('reveal-pending', 'reveal-in');
+      }
+    };
   });
 </script>
 
@@ -889,6 +903,13 @@
   @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
     .intro {
       animation: enter 0.6s ease;
+    }
+    :global(.reveal-pending) {
+      opacity: 0;
+      transform: translateY(20px);
+    }
+    :global(.reveal-in) {
+      animation: enter 0.6s ease-out;
     }
     @keyframes enter {
       from {
