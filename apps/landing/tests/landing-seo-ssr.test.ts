@@ -2,10 +2,12 @@ import { readFileSync } from 'node:fs';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import { PUBLIC_CHROME_STORE_URL } from '$app/env/public';
+import { EXTENSION_SURFACE_FLAGS } from '@pulse/domain';
 import Home from '../src/routes/+page.svelte';
 
 const homeUrl = 'https://www.missionpulse.app/';
 const imageUrl = `${homeUrl}og-image.png`;
+const trackingLive = EXTENSION_SURFACE_FLAGS.applications;
 
 function expectPng(path: string, width: number, height: number) {
   const png = readFileSync(new URL(`../static${path}`, import.meta.url));
@@ -25,7 +27,7 @@ describe('landing page SSR', () => {
       'score',
       'profil',
       'alertes',
-      'suivi',
+      ...(trackingLive ? ['suivi'] : []),
       'fonctionnement',
       'confidentialite',
       'questions',
@@ -74,6 +76,11 @@ describe('landing page SSR', () => {
   ] as const)(
     'ships the %s capture at its declared size with an accessible description',
     (id, file, height) => {
+      if (id === 'suivi' && !trackingLive) {
+        expect(body).not.toContain('id="suivi"');
+        expect(body).not.toContain(`/captures/${file}.png`);
+        return;
+      }
       const section = body.split(`id="${id}"`)[1].split('</section>')[0];
       const path = `/captures/${file}.png`;
       const img =
