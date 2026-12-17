@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { PUBLIC_CHROME_STORE_URL } from '$app/env/public';
 import Home from '../src/routes/+page.svelte';
 
-const homeUrl = 'https://missionpulse.app/';
+const homeUrl = 'https://www.missionpulse.app/';
 const imageUrl = `${homeUrl}og-image.png`;
 
 function expectPng(path: string, width: number, height: number) {

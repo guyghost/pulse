@@ -6,8 +6,8 @@
     PUBLIC_CHROME_STORE_URL?.trim() ||
     'https://chromewebstore.google.com/detail/missionpulse/pagnhbllblepkbbcimbbmppdfkilnmma';
   const trackingLive = EXTENSION_SURFACE_FLAGS.applications;
-  const canonicalUrl = 'https://missionpulse.app/';
-  const socialImageUrl = 'https://missionpulse.app/og-image.png';
+  const canonicalUrl = 'https://www.missionpulse.app/';
+  const socialImageUrl = 'https://www.missionpulse.app/og-image.png';
   const metaTitle = 'MissionPulse — 4 plateformes freelance, 1 seul feed dans Chrome';
   const socialTitle = 'MissionPulse — 4 plateformes. 1 seul feed.';
   const socialDescription =
