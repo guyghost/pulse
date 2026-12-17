@@ -277,26 +277,31 @@
           </div>
           <figure class="tracking">
             <div class="tracking-pair">
-              <div class="shot tracking-shot">
-                <img
-                  src="/captures/suivi-candidatures-dossier.png"
-                  width="840"
-                  height="1800"
-                  loading="lazy"
-                  alt="Dossier de candidature envoyée, relance planifiée et historique des décisions"
-                />
-              </div>
-              <div class="shot tracking-shot">
-                <img
-                  src="/captures/suivi-candidatures-avancement.png"
-                  width="840"
-                  height="1806"
-                  loading="lazy"
-                  alt="Activité, étapes et avancement des candidatures, avec le tableau des dossiers"
-                />
-              </div>
+              <figure class="tracking-half">
+                <div class="shot tracking-shot">
+                  <img
+                    src="/captures/suivi-candidatures-dossier.png"
+                    width="840"
+                    height="1800"
+                    loading="lazy"
+                    alt="Dossier de candidature envoyée, relance planifiée et historique des décisions"
+                  />
+                </div>
+                <figcaption>Données d'exemple</figcaption>
+              </figure>
+              <figure class="tracking-half">
+                <div class="shot tracking-shot">
+                  <img
+                    src="/captures/suivi-candidatures-avancement.png"
+                    width="840"
+                    height="1806"
+                    loading="lazy"
+                    alt="Activité, étapes et avancement des candidatures, avec le tableau des dossiers"
+                  />
+                </div>
+                <figcaption>Données d'exemple</figcaption>
+              </figure>
             </div>
-            <figcaption>Données d'exemple</figcaption>
           </figure>
         </div>
       </section>
@@ -786,9 +791,15 @@
   .tracking-shot img {
     display: block;
   }
-  .tracking-section .wrap,
-  .tracking-section.reverse .wrap {
+  .tracking-section .wrap {
     grid-template-columns: minmax(0, 1fr) minmax(0, 640px);
+  }
+  .tracking-section.reverse .wrap {
+    grid-template-columns: minmax(0, 640px) minmax(0, 1fr);
+  }
+  .tracking-half {
+    margin: 0;
+    min-width: 0;
   }
   .tracking figcaption {
     margin-top: 10px;
@@ -1002,6 +1013,21 @@
       padding: 72px 0;
     }
   }
+  @media (max-width: 639px) {
+    .tracking-pair {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+    }
+    .tracking,
+    .tracking-shot {
+      width: 100%;
+      max-width: none;
+      margin: 0;
+    }
+    .shot.tracking-shot {
+      aspect-ratio: auto;
+    }
+  }
   @media (max-width: 600px) {
     .home {
       font-size: 16px;
@@ -1087,6 +1113,9 @@
     }
     .shot {
       aspect-ratio: 35/47;
+    }
+    .shot.tracking-shot {
+      aspect-ratio: auto;
     }
 
     .final h2 {
