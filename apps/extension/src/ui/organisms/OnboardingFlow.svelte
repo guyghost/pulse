@@ -14,6 +14,7 @@
     OnboardingProfileDraft,
   } from '../../models/onboarding-flow.machine';
   import type { RemoteType } from '$lib/core/types/mission';
+  import { scoreToGrade } from '$lib/core/types/score';
   import { previewOnboardingMatch, REFERENCE_MISSION } from '$lib/core/scoring/onboarding-preview';
 
   const {
@@ -510,8 +511,8 @@
         {#if notificationThreshold === null}
           Le seuil enregistré est indisponible. Vérifiez les alertes dans les réglages.
         {:else}
-          Recevez une notification Chrome pour les missions à partir de {notificationThreshold}/100,
-          selon vos critères d’alerte.
+          Recevez une notification Chrome selon vos critères d’alerte (seuil actuel dans la tranche
+          de note {scoreToGrade(notificationThreshold)}).
         {/if}
       </p>
 

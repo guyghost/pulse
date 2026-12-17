@@ -12,11 +12,35 @@
   --color-border-light: #f0efef;
   --color-disabled-gray: #d4d2d1;
   --color-status-red: #f24149;
+  --color-status-red-text: #c21f14;
   --color-status-orange: #f97006;
   --color-status-yellow: #f9b703;
   --color-status-violet: #6b4aff;
   --color-accent-green: #0d9488;
   --color-accent-amber: #d97706;
+
+  /* Side panel 0.2.6 — light theme */
+  --color-panel-ink-secondary: #44403c;
+  --color-panel-separator: #e2e0dd;
+  --color-border-control: #8a8580;
+  --color-link-secondary: #0a56c9;
+  --color-panel-blue-tint: #e8f0fd;
+  --color-panel-selected: #f7f9fe;
+  --color-grade-a-bg: #e3f2ee;
+  --color-grade-a-ink: #0b5f56;
+  --color-grade-b-bg: #e8f0fd;
+  --color-grade-b-ink: #0a56c9;
+  --color-grade-c-bg: #ececea;
+  --color-grade-c-ink: #44403c;
+  --color-grade-d-bg: #ffffff;
+  --color-grade-d-ink: #44403c;
+  --color-grade-d-border: #8a8580;
+  --color-grade-f-bg: #ffffff;
+  --color-grade-f-ink: #44403c;
+  --color-grade-f-border: #8a8580;
+  --color-panel-warn: #9a3412;
+  --color-panel-warn-bg: #fff7ed;
+  --color-panel-warn-border: #f3d3b8;
 
   /* Typography — Font Families */
   --font-fh-total-display-regular:
@@ -44,6 +68,8 @@
   --text-micro--line-height: 1.4;
   --text-caption: 0.6875rem;
   --text-caption--line-height: 1.45;
+  --text-panel-min: 0.75rem;
+  --text-panel-min--line-height: 1.4167;
   --text-meta: 0.75rem;
   --text-meta--line-height: 1.5;
   --text-body: 0.8125rem;

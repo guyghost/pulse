@@ -14,6 +14,7 @@ function makeMission(overrides: Partial<Mission> = {}): Mission {
     location: 'Paris',
     remote: 'hybrid',
     duration: '6 mois',
+    startDate: null,
     url: 'https://example.com/mission-1',
     source: 'free-work',
     scrapedAt: new Date('2026-03-15'),
@@ -628,6 +629,23 @@ describe('MissionCard', () => {
     await tick();
     expect(target.textContent).toContain('free-work');
   });
+
+  it.each(['Compatibilité 90 %', 'Compatibilité 90/100'])(
+    'hides unsafe legacy explanations in the card and its details (%s)',
+    async (semanticReason) => {
+      const target = mountCard({ mission: makeMission({ semanticReason }) });
+      await tick();
+      expect(target.textContent).not.toContain(semanticReason);
+
+      const button = target.querySelector<HTMLButtonElement>(
+        'button[aria-controls^="mission-score-details-"]'
+      );
+      button?.click();
+      await tick();
+      expect(button?.getAttribute('aria-expanded')).toBe('true');
+      expect(target.textContent).not.toContain(semanticReason);
+    }
+  );
 
   it('explique la note depuis une disclosure accessible sans afficher le score numérique', async () => {
     const target = mountCard({

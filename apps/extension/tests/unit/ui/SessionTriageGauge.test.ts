@@ -48,6 +48,7 @@ describe('SessionTriageGauge', () => {
     const gauge = target.querySelector('[data-testid="session-triage-gauge"]');
     expect(gauge).not.toBeNull();
     expect(gauge?.textContent).toContain('4/10 qualifiées');
+    expect(gauge?.getAttribute('title')).toBe('Progression du tri : 4/10 qualifiées');
   });
 
   it('renders "Veille à jour" badge when isInboxZero is true', async () => {
@@ -70,5 +71,6 @@ describe('SessionTriageGauge', () => {
     const gauge = target.querySelector('[data-testid="session-triage-gauge"]');
     expect(gauge).not.toBeNull();
     expect(gauge?.textContent).toContain('Veille à jour');
+    expect(gauge?.getAttribute('title')).toBe('Progression du tri : 10/10 qualifiées');
   });
 });

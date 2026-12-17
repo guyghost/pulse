@@ -109,9 +109,9 @@ export function containsScoreFigure(text: string): boolean {
   const t = normalizeForCheck(text);
   return (
     /[%\u066a\u2030]/.test(t) ||
-    /\bpour\s*cent/i.test(t) ||
-    /\/\s*100\b/.test(t) ||
-    /\bsur\s+100\b/.test(t) ||
+    /(?:^|\s|\d)pour\s*cent/i.test(t) ||
+    /\/\s*100(?!\d)/.test(t) ||
+    /(?:^|\s|\d)sur\s+100(?!\d)/i.test(t) ||
     /\bscore\b/i.test(t)
   );
 }
@@ -132,8 +132,11 @@ export function guardSentence(criterion: WhyCriterion, sentence: string): string
  * A semantic reason comes from a model. It is shown only if it does not
  * contain a percentage or a score out of 100. Shared with the detail sheet.
  */
-export function safeSemanticReason(reason: string | null | undefined): string | null {
-  const text = reason?.trim() ?? '';
+export function safeSemanticReason(reason: unknown): string | null {
+  if (typeof reason !== 'string') {
+    return null;
+  }
+  const text = reason.trim();
   if (text.length === 0 || containsScoreFigure(text)) {
     return null;
   }
