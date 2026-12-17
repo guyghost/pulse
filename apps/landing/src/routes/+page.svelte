@@ -9,7 +9,6 @@
   let mobileMenuOpen = $state(false);
   let scrolled = $state(false);
   let activeShowcaseStep = $state<ShowcaseStep>('scanner');
-  let showDeferredContent = $state(false);
   let shortcutsOpen = $state(false);
 
   const configuredChromeStoreUrl = PUBLIC_CHROME_STORE_URL?.trim() || '';
@@ -76,32 +75,44 @@
   });
 
   $effect(() => {
-    const id = window.setTimeout(() => {
-      showDeferredContent = true;
-    }, 0);
-
-    return () => window.clearTimeout(id);
-  });
-
-  $effect(() => {
-    if (!showDeferredContent) {
-      return;
-    }
+    if (typeof IntersectionObserver !== 'function' || prefersReducedMotion()) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('is-visible');
-            observer.unobserve(entry.target);
+        for (const { target, isIntersecting } of entries) {
+          if (isIntersecting) {
+            target.classList.replace('is-pending', 'is-visible');
+            observer.unobserve(target);
           }
-        });
+        }
       },
       { rootMargin: '0px 0px -50px 0px', threshold: 0.1 }
     );
 
-    document.querySelectorAll('.fade-in').forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
+    // Measure before changing styles, leaving the initial viewport untouched.
+    const belowFold = Array.from(document.querySelectorAll('.fade-in')).filter(
+      (el) => el.getBoundingClientRect().top >= window.innerHeight
+    );
+
+    function revealOnFocus(event: Event) {
+      const el = event.currentTarget as Element;
+      el.classList.remove('is-pending', 'is-visible');
+      observer.unobserve(el);
+    }
+
+    for (const el of belowFold) {
+      observer.observe(el);
+      el.classList.add('is-pending');
+      el.addEventListener('focusin', revealOnFocus, { once: true });
+    }
+
+    return () => {
+      observer.disconnect();
+      for (const el of belowFold) {
+        el.removeEventListener('focusin', revealOnFocus);
+        el.classList.remove('is-pending', 'is-visible');
+      }
+    };
   });
 
   function toggleMobileMenu() {
@@ -390,50 +401,52 @@
   </div>
 </nav>
 
-<!-- Hero Section -->
-<section class="hero" id="hero">
-  <div class="container hero__container">
-    <div class="hero__content fade-in">
-      <div class="hero__badge">
-        <svg
-          width="12"
-          height="12"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <polygon points="5 3 19 12 5 21 5 3"></polygon>
-        </svg>
-        Radar quotidien · Scan gratuit
-      </div>
+<main>
+  <!-- Hero Section -->
+  <section class="hero" id="hero">
+    <div class="container hero__container">
+      <div class="hero__content">
+        <div class="hero__badge">
+          <svg
+            width="12"
+            height="12"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+          </svg>
+          Radar quotidien · Scan gratuit
+        </div>
 
-      <h1 class="hero__title">
-        4 plateformes.<br />1 feed.<br /><span class="light-text">Tu décides.</span>
-      </h1>
+        <h1 class="hero__title">
+          4 plateformes.<br />1 feed.<br /><span class="light-text">Tu décides.</span>
+        </h1>
 
-      <div class="hero__bottom-bar">
-        <p class="hero__description">
-          Free-Work, LeHibou, Hiway, Cherry Pick — radar scoré sur ta stack, ton TJM, ton remote.
-          Dans le navigateur. Sans compte.
-        </p>
+        <div class="hero__bottom-bar">
+          <p class="hero__description">
+            Free-Work, LeHibou, Hiway, Cherry Pick — radar scoré sur ta stack, ton TJM, ton remote.
+            Dans le navigateur. Sans compte.
+          </p>
 
-        <div class="hero__actions">
-          <a href={chromeStoreUrl} class="btn btn--primary btn--lg">{installCtaLabel}</a>
-          <a href="#shortlist" class="btn btn--secondary btn--lg">Voir la shortlist quotidienne</a>
+          <div class="hero__actions">
+            <a href={chromeStoreUrl} class="btn btn--primary btn--lg">{installCtaLabel}</a>
+            <a href="#shortlist" class="btn btn--secondary btn--lg">
+              Voir la shortlist quotidienne
+            </a>
+          </div>
+        </div>
+
+        <div class="hero__meta" aria-label="Positionnement MissionPulse">
+          <span class="hero__meta-item">Freelance tech · France & remote</span>
         </div>
       </div>
-
-      <div class="hero__meta" aria-label="Positionnement MissionPulse">
-        <span class="hero__meta-item">Freelance tech · France & remote</span>
-      </div>
     </div>
-  </div>
-</section>
+  </section>
 
-{#if showDeferredContent}
   <!-- Product showcase -->
   <section class="product-showcase" id="workflow" aria-label="Aperçu de MissionPulse">
     <div class="container">
@@ -999,51 +1012,51 @@
       </div>
     </div>
   </section>
+</main>
 
-  <!-- Footer -->
-  <footer class="footer">
-    <div class="container">
-      <div class="footer__content">
-        <div class="footer__brand">
-          <div class="footer__logo">
-            <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 128 128">
-              <polyline
-                points="18,64 38,64 46,44 54,84 64,38 74,78 82,52 90,64 110,64"
-                fill="none"
-                stroke="var(--color-text-primary)"
-                stroke-width="8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              ></polyline>
-            </svg>
-          </div>
-          <span class="footer__title">Mission<span>Pulse</span></span>
+<!-- Footer -->
+<footer class="footer">
+  <div class="container">
+    <div class="footer__content">
+      <div class="footer__brand">
+        <div class="footer__logo">
+          <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 128 128">
+            <polyline
+              points="18,64 38,64 46,44 54,84 64,38 74,78 82,52 90,64 110,64"
+              fill="none"
+              stroke="var(--color-text-primary)"
+              stroke-width="8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            ></polyline>
+          </svg>
         </div>
-
-        <nav class="footer__links" aria-label="Navigation footer">
-          <a href="/privacy" class="footer__link">Confidentialité</a>
-          <a
-            href="https://github.com/guyghost/pulse"
-            class="footer__link"
-            target="_blank"
-            rel="noopener noreferrer">GitHub</a
-          >
-          <a href="mailto:contact@missionpulse.app" class="footer__link">Contact</a>
-        </nav>
-
-        <p class="footer__stack">
-          Svelte 5 · TypeScript · Chrome MV3 · Gemini Nano · Tailwind 4 · Architecture local-first
-        </p>
-
-        <p class="footer__shortcuts">
-          <kbd>/</kbd> installer · <kbd>s</kbd> workflow · <kbd>p</kbd> offres · <kbd>?</kbd> aide
-        </p>
-
-        <p class="footer__copy">MissionPulse — 2026. Open source.</p>
+        <span class="footer__title">Mission<span>Pulse</span></span>
       </div>
+
+      <nav class="footer__links" aria-label="Navigation footer">
+        <a href="/privacy" class="footer__link">Confidentialité</a>
+        <a
+          href="https://github.com/guyghost/pulse"
+          class="footer__link"
+          target="_blank"
+          rel="noopener noreferrer">GitHub</a
+        >
+        <a href="mailto:contact@missionpulse.app" class="footer__link">Contact</a>
+      </nav>
+
+      <p class="footer__stack">
+        Svelte 5 · TypeScript · Chrome MV3 · Gemini Nano · Tailwind 4 · Architecture local-first
+      </p>
+
+      <p class="footer__shortcuts">
+        <kbd>/</kbd> installer · <kbd>s</kbd> workflow · <kbd>p</kbd> offres · <kbd>?</kbd> aide
+      </p>
+
+      <p class="footer__copy">MissionPulse — 2026. Open source.</p>
     </div>
-  </footer>
-{/if}
+  </div>
+</footer>
 
 <!-- Keyboard shortcuts help -->
 <div

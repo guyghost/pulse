@@ -1953,33 +1953,45 @@ section[id] {
 }
 
 /* ===== Scroll Animations ===== */
-.fade-in {
-  opacity: 0;
-  transform: translateY(20px);
-  transition:
-    opacity 0.6s ease,
-    transform 0.6s ease;
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  @keyframes hero-enter {
+    from {
+      opacity: 0;
+      transform: translateY(20px);
+    }
+  }
+
+  .hero__content {
+    animation: hero-enter 0.6s ease;
+  }
 }
 
-.fade-in.is-visible {
-  opacity: 1;
-  transform: translateY(0);
-}
+@media (prefers-reduced-motion: no-preference) {
+  .fade-in.is-pending {
+    opacity: 0;
+    transform: translateY(20px);
+  }
 
-.fade-in-delay-1 {
-  transition-delay: 0.1s;
-}
-.fade-in-delay-2 {
-  transition-delay: 0.2s;
-}
-.fade-in-delay-3 {
-  transition-delay: 0.3s;
-}
-.fade-in-delay-4 {
-  transition-delay: 0.4s;
-}
-.fade-in-delay-5 {
-  transition-delay: 0.5s;
+  .fade-in.is-visible {
+    transition-property: opacity, transform;
+    transition-duration: 0.6s;
+  }
+
+  .is-visible.fade-in-delay-1 {
+    transition-delay: 0.1s;
+  }
+  .is-visible.fade-in-delay-2 {
+    transition-delay: 0.2s;
+  }
+  .is-visible.fade-in-delay-3 {
+    transition-delay: 0.3s;
+  }
+  .is-visible.fade-in-delay-4 {
+    transition-delay: 0.4s;
+  }
+  .is-visible.fade-in-delay-5 {
+    transition-delay: 0.5s;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1994,13 +2006,6 @@ section[id] {
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
     transition-delay: 0ms !important;
-  }
-
-  .fade-in,
-  .fade-in.is-visible {
-    opacity: 1;
-    transform: none;
-    transition: none;
   }
 }
 
