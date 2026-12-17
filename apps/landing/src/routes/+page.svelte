@@ -53,14 +53,35 @@
       observer.unobserve(element);
     }
 
+    // Reveal pending sections that are on screen but were not caught by the observer
+    // (scroll restoration after hydration, in-page anchor jumps).
+    function revealPendingInView() {
+      for (const element of pending) {
+        if (!element.classList.contains('reveal-pending')) continue;
+        const rect = element.getBoundingClientRect();
+        if (rect.top < window.innerHeight + 120 && rect.bottom > 0) {
+          element.classList.remove('reveal-pending');
+          element.classList.add('reveal-in');
+          observer.unobserve(element);
+        }
+      }
+    }
+
     for (const element of pending) {
       element.classList.add('reveal-pending');
       element.addEventListener('focusin', revealNow, { once: true });
       observer.observe(element);
     }
 
+    window.addEventListener('scroll', revealPendingInView, { passive: true });
+    window.addEventListener('hashchange', revealPendingInView);
+    const frame = requestAnimationFrame(revealPendingInView);
+
     return () => {
       observer.disconnect();
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', revealPendingInView);
+      window.removeEventListener('hashchange', revealPendingInView);
       for (const element of pending) {
         element.removeEventListener('focusin', revealNow);
         element.classList.remove('reveal-pending', 'reveal-in');
@@ -916,6 +937,12 @@
         opacity: 0;
         transform: translateY(20px);
       }
+    }
+  }
+  @media print {
+    :global(.reveal-pending) {
+      opacity: 1;
+      transform: none;
     }
   }
   @media (max-width: 1000px) {
