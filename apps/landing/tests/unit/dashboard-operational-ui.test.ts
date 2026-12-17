@@ -24,23 +24,23 @@ describe('landing account dashboard operational UI', () => {
   });
 
   it('keeps the public proof decision-oriented instead of raw stats', () => {
-    expect(homeSource).toContain('scoring déterministe');
-    expect(homeSource).toContain('Le même classement à chaque scan');
+    expect(homeSource).toContain('« Pourquoi cette note ? » détaille les critères qui pèsent.');
+    expect(homeSource).toContain('La décision reste la tienne.');
     expect(homeSource).not.toContain('stat-item__value');
     expect(homeSource).not.toContain('Crédits Premium / mois');
   });
 
   it('implements the freelance acquisition wedge on the public landing', () => {
     expect(homeSource).toContain('4 plateformes');
-    expect(homeSource).toContain('1 feed.');
+    expect(homeSource).toContain('1 seul feed.');
     expect(homeSource).toContain('Tu décides.');
-    expect(homeSource).toContain('Freelance tech · France & remote');
+    expect(homeSource).toContain('Extension Chrome gratuite · Freelance tech');
     expect(homeSource).not.toContain('TJM 450-900€');
     expect(homeSource).not.toContain('Développeurs 3+ ans');
-    expect(homeSource).toContain('Shortlist quotidienne');
-    expect(homeSource).toContain('missions Java, Spring Boot et frontend senior');
-    expect(homeSource).toContain('Une offre locale, sans compte');
-    expect(homeSource).toContain('Installer gratuitement');
+    expect(homeSource).not.toContain('Shortlist quotidienne');
+    expect(homeSource).toContain('Résumé quotidien à 9 h en notification Chrome');
+    expect(homeSource).toContain('Par défaut, tes données restent dans ton navigateur.');
+    expect(homeSource).toContain('Ajouter à Chrome — gratuit');
     expect(homeSource).not.toContain('Créer mon compte Premium');
     expect(homeSource).not.toContain('10€<small> TTC/an</small>');
     expect(homeSource).not.toContain('Plusieurs comptes par plateforme');

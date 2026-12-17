@@ -24,14 +24,28 @@ describe('V1 local-first privacy copy', () => {
     expect(publicCopy).not.toMatch(/100\s*%[^\n.]*\blocal/i);
     expect(publicCopy).not.toContain('Aucun serveur');
     expect(publicCopy).not.toContain("nous n'en avons pas");
-    expect(publicCopy).not.toContain('Aucun compte à créer');
+    // The account-free claim is specific to installing the extension.
+    expect(homePage).toContain('Depuis le Chrome Web Store. Aucun compte à créer.');
+    expect(
+      publicCopy.replace('Depuis le Chrome Web Store. Aucun compte à créer.', '')
+    ).not.toContain('Aucun compte à créer');
     expect(publicCopy).not.toContain('Vos données restent chez vous');
   });
 
   it('keeps launch surfaces local-first while legal copy describes the dormant connected layer', () => {
-    expect(homePage).toContain('depuis vos sessions navigateur');
+    expect(homePage).toContain('depuis tes sessions Chrome existantes');
     expect(homePage).toContain('en local');
-    expect(homePage).toContain('sans compte');
+    expect(homePage).toContain('Sans compte');
+    const normalizedHome = homePage.replace(/\s+/g, ' ');
+    expect(normalizedHome).toContain(
+      "si tu actives la classification par IA avec ta propre clé Vercel AI Gateway, seuls le titre, les technologies, le mode de travail et la description de l'annonce sont envoyés à ce service"
+    );
+    expect(normalizedHome).toContain(
+      "la description d'une annonce peut toutefois mentionner un tarif ou un lieu"
+    );
+    expect(normalizedHome).toContain(
+      'Ton profil, tes cookies, ton TJM et ta localisation ne sont jamais transmis.'
+    );
     expect(privacyPage).toContain("L'exécution plateforme reste locale dans votre navigateur");
     expect(privacyPage).toContain('snapshots normalisés via Supabase');
     expect(privacyPage).toContain('Nous ne synchronisons pas les mots de passe');
