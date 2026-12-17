@@ -41,3 +41,22 @@ export const DETAIL_SHEET_ACTIONS_TO_ADD: readonly LegacyCardAction[] = [
   'trackingTransitions',
   'relevanceFeedback',
 ];
+
+/**
+ * « Voir la fiche » (design decision, 17 Dec. 2026), for lot 3: secondary
+ * text link at the end of the action row, right-aligned, after « Écarter ».
+ * Link colour #0a56c9, no icon, hit target at least 24 px. Tab order in the
+ * block: « Ouvrir sur {plateforme} », « Suivre » (S), « Écarter » (X), then
+ * « Voir la fiche ».
+ */
+export const VIEW_SHEET_LINK = {
+  label: 'Voir la fiche',
+  placement: 'afterDismiss',
+  align: 'right',
+  style: 'secondaryTextLink',
+  color: '#0a56c9',
+  icon: false,
+  minTargetPx: 24,
+} as const;
+
+export const WHY_BLOCK_TAB_ORDER = ['openAnnouncement', 'follow', 'dismiss', 'viewSheet'] as const;

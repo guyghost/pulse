@@ -80,3 +80,50 @@ export function resolveSourceBanner(
   }
   return { kind: 'sourceError', sources: [...brokenSources] };
 }
+
+/**
+ * Content of the empty states, same template for all of them: icon, h2 title,
+ * explanation, primary action, secondary action. « Aucune mission trouvée »
+ * was specified by the design on 17 Dec. 2026.
+ */
+export type EmptySurfaceKind = 'emptyFirstScan' | 'emptyFilters' | 'emptyAllReviewed' | 'emptyAll';
+
+export interface EmptyStateContent {
+  readonly title: string;
+  readonly text: string;
+  readonly primaryAction: string;
+  readonly secondaryAction: string;
+  /** The « Dernier scan il y a… » header stays visible. */
+  readonly showsLastScanHeader: boolean;
+}
+
+export const EMPTY_STATE_CONTENT: Readonly<Record<EmptySurfaceKind, EmptyStateContent>> = {
+  emptyFirstScan: {
+    title: 'Lance ton premier scan',
+    text: 'MissionPulse parcourt tes plateformes et classe les missions selon ton profil.',
+    primaryAction: 'Lancer le scan',
+    secondaryAction: 'Vérifier mes critères',
+    showsLastScanHeader: false,
+  },
+  emptyFilters: {
+    title: 'Aucune mission à examiner',
+    text: 'Aucune mission ne correspond à tes filtres actifs. Élargis-les, ou relance un scan.',
+    primaryAction: 'Modifier les filtres',
+    secondaryAction: 'Relancer le scan',
+    showsLastScanHeader: true,
+  },
+  emptyAllReviewed: {
+    title: 'Tu as tout examiné',
+    text: 'Il ne reste aucune mission à examiner. Tu peux revoir toutes les missions, ou relancer un scan pour en chercher de nouvelles.',
+    primaryAction: 'Voir toutes les missions',
+    secondaryAction: 'Relancer le scan',
+    showsLastScanHeader: true,
+  },
+  emptyAll: {
+    title: 'Aucune mission trouvée',
+    text: "Le dernier scan n'a trouvé aucune mission qui correspond à tes critères. Ajuste-les, ou relance un scan plus tard.",
+    primaryAction: 'Vérifier mes critères',
+    secondaryAction: 'Relancer le scan',
+    showsLastScanHeader: true,
+  },
+};

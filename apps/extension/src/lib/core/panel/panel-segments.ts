@@ -39,7 +39,7 @@ export function isToReview(mission: MissionDisposition): boolean {
 
 export interface SegmentOptions {
   /**
-   * Existing « Voir les ignorées » mode (shortcut h). When on, the scoped list
+   * Existing « Voir les écartées » mode (shortcut h). When on, the scoped list
    * already contains hidden missions and « Toutes » shows them.
    */
   readonly showHidden: boolean;
@@ -47,7 +47,7 @@ export interface SegmentOptions {
 
 /**
  * « Toutes » = every scoped mission, followed ones included. Dismissed
- * missions stay hidden unless « Voir les ignorées » is on, so the segment
+ * missions stay hidden unless « Voir les écartées » is on, so the segment
  * never contradicts the existing hide behaviour.
  */
 export function isInAllSegment(mission: MissionDisposition, options: SegmentOptions): boolean {

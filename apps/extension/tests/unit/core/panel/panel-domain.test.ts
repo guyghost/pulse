@@ -62,7 +62,7 @@ describe('segments', () => {
     ]);
   });
 
-  it('« Voir les ignorées » lets dismissed missions into « Toutes » only', () => {
+  it('« Voir les écartées » lets dismissed missions into « Toutes » only', () => {
     expect(filterSegment(LIST, 'all', { showHidden: true })).toHaveLength(7);
     expect(filterSegment(LIST, 'toReview', { showHidden: true })).toHaveLength(2);
   });
