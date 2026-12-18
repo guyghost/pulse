@@ -31,7 +31,7 @@
   const colorClasses = {
     info: 'border-blueprint-blue/20 bg-surface-white text-blueprint-blue',
     error: 'border-status-red/20 bg-surface-white text-status-red-text',
-    success: 'border-accent-green/20 bg-surface-white text-accent-green',
+    success: 'border-accent-green/20 bg-surface-white text-[var(--color-grade-a-ink,#0b5f56)]',
     warning: 'border-status-orange/20 bg-surface-white text-status-orange-text',
   } as const;
 </script>

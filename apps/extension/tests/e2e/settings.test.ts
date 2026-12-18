@@ -2,6 +2,8 @@ import { test, expect } from './fixtures';
 import {
   expectFeedReady,
   favoriteButton,
+  openMissionDetails,
+  closeMissionDetails,
   missionCards,
   navButton,
   openSettingsSection,
@@ -217,7 +219,7 @@ test.describe('Settings Flow', () => {
 
   test('refreshes the favorite export count when settings becomes active', async ({ page }) => {
     await navButton(page, 'Missions').click();
-    const firstCard = missionCards(page).first();
+    const firstCard = await openMissionDetails(missionCards(page).first());
     await expect(firstCard).toBeVisible();
 
     const alreadyFavorite = await unfavoriteButton(firstCard)
@@ -227,6 +229,7 @@ test.describe('Settings Flow', () => {
       await favoriteButton(firstCard).click();
       await expect(unfavoriteButton(firstCard)).toBeVisible();
     }
+    await closeMissionDetails(firstCard);
 
     await page.getByRole('button', { name: 'Réglages' }).click();
     await openSettingsSection(page, 'data');

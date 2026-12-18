@@ -136,7 +136,7 @@
   );
   const previewGradeClass = $derived(
     preview.grade === 'A'
-      ? 'bg-accent-green/10 text-accent-green'
+      ? 'bg-accent-green/10 text-[var(--color-grade-a-ink)]'
       : preview.grade === 'B'
         ? 'bg-blueprint-blue/10 text-blueprint-blue-on-tint'
         : preview.grade === 'C'
@@ -582,7 +582,7 @@
     <div
       class="flex h-16 w-16 items-center justify-center rounded-full {navFailed
         ? 'bg-status-orange/15 text-status-orange-text'
-        : 'bg-accent-green/15 text-accent-green'}"
+        : 'bg-accent-green/15 text-[var(--color-grade-a-ink)]'}"
     >
       <Icon name={navFailed ? 'alert-triangle' : 'check'} class="h-8 w-8" />
     </div>

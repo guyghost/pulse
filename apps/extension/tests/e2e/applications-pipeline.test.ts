@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { SIDE_PANEL } from './helpers';
+import { closeMissionDetails, missionCards, openMissionDetails, SIDE_PANEL } from './helpers';
 
 const mission = {
   id: 'mission-pipeline-1',
@@ -174,13 +174,18 @@ test('updates the already mounted Feed after a status change and undo in Applica
   );
   await page.goto(SIDE_PANEL);
   const nav = page.getByRole('navigation', { name: 'Navigation principale' });
-  const card = page.getByRole('article', { name: /Mission Mission Svelte dashboard/ });
-  await expect(card.getByText('Sélectionnée', { exact: true })).toBeVisible();
+  const row = missionCards(page).filter({ hasText: mission.title });
+  async function expectTrackingStatus(status: string) {
+    const dialog = await openMissionDetails(row);
+    await expect(dialog.getByText(status, { exact: true })).toBeVisible();
+    await closeMissionDetails(dialog);
+  }
+  await expectTrackingStatus('Sélectionnée');
   await nav.getByRole('button', { name: 'Suivi', exact: true }).click();
   await page.getByRole('button', { name: 'Préparée', exact: true }).click();
   await expect(page.getByText('Statut: Préparée', { exact: true })).toBeVisible();
   await nav.getByRole('button', { name: 'Missions', exact: true }).click();
-  await expect(card.getByText('Préparée', { exact: true })).toBeVisible();
+  await expectTrackingStatus('Préparée');
   await page.getByRole('button', { name: 'Annuler', exact: true }).click();
-  await expect(card.getByText('Sélectionnée', { exact: true })).toBeVisible();
+  await expectTrackingStatus('Sélectionnée');
 });

@@ -270,7 +270,7 @@
             'attention'
               ? 'text-status-orange-text'
               : item.severity === 'success'
-                ? 'text-accent-green'
+                ? 'text-[var(--color-grade-a-ink)]'
                 : 'text-text-subtle'}"
           >
             {item.value}

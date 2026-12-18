@@ -64,62 +64,60 @@ async function seeded(opts = {}) {
   return ctx;
 }
 
-async function textMaybe(page, sel) {
-  try {
-    return (await page.locator(sel).first().innerText({ timeout: 1500 })).trim();
-  } catch {
-    return null;
+async function visibleMissionCount(page) {
+  const count = await page.getByTestId('mission-feed').getAttribute('data-mission-count');
+  if (count === null || !/^\d+$/.test(count)) {
+    throw new Error('Missing or invalid data-mission-count');
   }
+  return Number(count);
+}
+
+async function newMissionCount(page) {
+  const label = await page.getByTitle('Filtrer les nouvelles missions').innerText();
+  const match = label.match(/\d+/);
+  if (!match) throw new Error('Missing new mission count');
+  return Number(match[0]);
 }
 
 // ===========================================================================
-// S1 — [MED] Feed dashboardSummary new/highScore ignore active filters
+// S1 — [MED] Dashboard counts should follow the visible feed
 // ===========================================================================
 async function s_dashboardFilterMismatch() {
   const { browser, page } = await seeded();
   try {
-    const badgeBefore = await textMaybe(page, '[aria-label$="missions dans la liste"]');
-    // Action-queue "Qualifier N" text (dashboardSummary.newCount, filter-agnostic).
-    const queueBefore = await page
-      .locator('[data-testid="feed-action-queue"]')
-      .innerText({ timeout: 2000 })
-      .catch(() => '');
-    // Apply the "Prioritaires" preset (decisionPreset) -> displayMissions shrinks,
-    // but dashboardSummary.newCount is computed over the unfiltered scope.
-    await page.locator('[aria-label="Presets métier du feed"] button').first().click();
-    await page.waitForTimeout(500);
-    const badgeAfter = await textMaybe(page, '[aria-label$="missions dans la liste"]');
-    const queueAfter = await page
-      .locator('[data-testid="feed-action-queue"]')
-      .innerText({ timeout: 2000 })
-      .catch(() => '');
+    await page
+      .getByTestId('feed-toolbar')
+      .getByRole('button', { name: 'Afficher les détails opérationnels' })
+      .click();
+    const before = { visible: await visibleMissionCount(page), new: await newMissionCount(page) };
+    const priority = page
+      .locator('[aria-label="Presets métier du feed"]')
+      .getByRole('button', { name: /^Prioritaires/ });
+    await priority.click();
+    await priority.and(page.locator('[aria-pressed="true"]')).waitFor();
+    const visibleAfter = await visibleMissionCount(page);
+    const newAfter = await newMissionCount(page);
     const evidence = await screenshot(page, 'feed-dashboard-mismatch');
-    const m = queueAfter.match(/Qualifier\s+(\d+)/);
-    const queueNewCount = m ? Number(m[1]) : null;
-    const visibleAfter = badgeAfter ? Number(badgeAfter.match(/\d+/)?.[0]) : null;
-    const mismatch = queueNewCount != null && visibleAfter != null && queueNewCount > visibleAfter;
+    const mismatch = newAfter > visibleAfter;
     record({
       id: 'FEED-01',
       area: 'Feed',
       severity: 'MED',
-      title: 'dashboardSummary.newCount ignores active filters (action queue overstates)',
+      title: 'Dashboard new mission count exceeds the filtered mission count',
       phaseA: 'confirms',
       status: mismatch ? 'confirmed' : 'refuted',
       repro: [
-        'Boot seeded feed (~95 visible).',
-        'Note action queue "Qualifier N" (newCount) and visible badge.',
-        'Click "Prioritaires" preset.',
-        'Visible badge shrinks but action queue "Qualifier N" stays unchanged.',
+        'Open operational details on the seeded feed.',
+        'Note the "Nouvelles" count and the visible mission count.',
+        'Click "Prioritaires" and compare the two counts again.',
       ],
-      expected: 'Action-queue counts should reflect the currently visible (filtered) mission set.',
-      actual: mismatch
-        ? `After filter: ${visibleAfter} visible but action queue still says "Qualifier ${queueNewCount}".`
-        : `visible=${visibleAfter} queue=${queueNewCount} (no mismatch observed).`,
-      before: { badge: badgeBefore, queue: queueBefore.slice(0, 160) },
+      expected: 'The new mission count should stay within the visible mission set.',
+      actual: `After filter: ${visibleAfter} visible, ${newAfter} new.`,
+      before,
       evidence: [evidence],
       codeRefs: [
-        'src/lib/state/feed-page.svelte.ts:317-347',
-        'src/lib/state/feed-page.svelte.ts:374-381',
+        'src/lib/state/feed-page.svelte.ts',
+        'src/ui/organisms/FeedActionDashboard.svelte',
       ],
     });
   } catch (e) {
@@ -143,27 +141,15 @@ async function s_feedStoryCriticalWithCache() {
   try {
     await openDevPanel(page);
     // Switch Feed State -> error via the DevPanel control.
-    const clicked = await page
-      .getByRole('button', { name: /erreur|error|Error/i })
-      .first()
-      .click({ timeout: 3000 })
-      .then(() => true)
-      .catch(() => false);
-    // Fallback: dispatch the dev event directly.
-    if (!clicked) {
-      await page.evaluate(() =>
-        window.dispatchEvent(new CustomEvent('dev:feed-state', { detail: 'error' }))
+    await page.getByRole('button', { name: /^error\b/i }).click();
+    await page.getByRole('button', { name: 'Fermer le centre de contrôle dev' }).click();
+    const visibleCount = await visibleMissionCount(page);
+    const story = page
+      .getByTestId('feed-scroll-container')
+      .getByText(
+        /^(Impossible de récupérer les missions|Récupération interrompue — affichage en cache)$/
       );
-    }
-    await page.waitForTimeout(700);
-    const feedAnchor = await page.locator('[data-testid="mission-feed-anchor"]').count();
-    const story = await page
-      .locator('body')
-      .innerText({ timeout: 1500 })
-      .catch(() => '');
-    const critical = /Impossible de r[eé]cup[eé]rer|r[eé]cup[eé]rer les missions|critique/i.test(
-      story
-    );
+    const critical = (await story.first().innerText()).includes('Impossible');
     const evidence = await screenshot(page, 'feed-story-critical-with-missions');
     record({
       id: 'FEED-02',
@@ -171,15 +157,15 @@ async function s_feedStoryCriticalWithCache() {
       severity: 'LOW',
       title: 'feedStory renders critical error while cached missions stay visible',
       phaseA: 'confirms',
-      status: critical && feedAnchor > 0 ? 'confirmed' : 'partial',
+      status: visibleCount === 0 ? 'partial' : critical ? 'confirmed' : 'refuted',
       repro: [
         'Boot seeded feed (missions present).',
-        'Force feed error state via DevPanel / dev:feed-state "error".',
+        'Force feed error state via the DevPanel "error" control.',
         'Observe critical story ("Impossible de récupérer...") while the mission list is still rendered.',
       ],
       expected:
         'When cached missions are shown, the story should be degraded/warning, not critical.',
-      actual: `critical story text detected=${critical}; feed anchor still rendered=${feedAnchor > 0}`,
+      actual: `critical story text detected=${critical}; visible missions=${visibleCount}`,
       evidence: [evidence],
       codeRefs: ['src/ui/pages/FeedPage.svelte:317-328'],
     });
@@ -214,28 +200,27 @@ async function s_comparisonScoreDivergence() {
   const { browser, page } = await launchContext({ storageState: state });
   try {
     await gotoApp(page);
-    // Select two cards for comparison.
-    const compareBtn = page.getByRole('button', { name: 'Ajouter la mission à la comparaison' });
-    await compareBtn.first().click({ timeout: 4000 });
-    await page.waitForTimeout(250);
-    await compareBtn.first().click({ timeout: 4000 });
-    await page.waitForTimeout(400);
+    const rows = page.getByTestId('mission-feed').getByRole('article');
+    for (const index of [0, 1]) {
+      await rows.nth(index).getByRole('button').click({ timeout: 4000 });
+      const dialog = page.getByRole('dialog', { name: 'Investigation mission' });
+      await dialog.getByRole('button', { name: "Plus d'actions" }).click();
+      await dialog.getByRole('menuitemcheckbox', { name: 'Comparer' }).click();
+      await dialog.getByRole('button', { name: "Fermer l'investigation" }).click();
+    }
     // Open the comparison modal.
     await page.getByRole('button', { name: 'Comparer', exact: true }).click({ timeout: 3000 });
-    await page.waitForTimeout(500);
-    const modalText = await page
-      .locator('[role="dialog"]')
-      .innerText({ timeout: 2500 })
-      .catch(() => '');
+    const comparison = page.getByRole('dialog', { name: /^Comparaison/ });
+    const modalText = await comparison.innerText({ timeout: 2500 });
     // Scores stay numeric internally and must render only as canonical grades.
     const numericScoreVisible = /\b\d{1,3}\/100\b/.test(modalText);
-    const noteLabelCount = (modalText.match(/\bNote\b/g) ?? []).length;
+    const noteLabelCount = await comparison.getByText('Note', { exact: true }).count();
     const evidence = await screenshot(page, 'feed-comparison-score-divergence');
     record({
       id: 'FEED-03',
       area: 'Feed',
       severity: 'MED',
-      title: 'MissionComparison keeps one canonical letter grade across its surfaces',
+      title: 'Comparison shows a numeric score or omits a grade label',
       phaseA: 'confirms',
       status: numericScoreVisible || noteLabelCount < 2 ? 'confirmed' : 'refuted',
       repro: [
@@ -252,10 +237,7 @@ async function s_comparisonScoreDivergence() {
         'src/ui/organisms/MissionComparison.svelte:49-51',
       ],
     });
-    await page
-      .getByRole('button', { name: 'Fermer' })
-      .click()
-      .catch(() => {});
+    await comparison.getByRole('button', { name: 'Fermer', exact: true }).click();
   } catch (e) {
     record({
       id: 'FEED-03',
@@ -756,7 +738,7 @@ async function s_onboardingSkipNullProfile() {
     const profile = await page
       .evaluate(() => window.localStorage.getItem('__missionpulse_dev_profile'))
       .catch(() => null);
-    const feedAnchor = await page.locator('[data-testid="mission-feed-anchor"]').count();
+    const toolbarVisible = await page.getByTestId('feed-toolbar').isVisible();
     const evidence = await screenshot(page, 'onboarding-skip-profile-state');
     record({
       id: 'ONB-02',
@@ -772,7 +754,7 @@ async function s_onboardingSkipNullProfile() {
       ],
       expected:
         'Either skip still seeds a minimal profile, or the feed degrades gracefully with no profile.',
-      actual: `after skip: dev localStorage profile present=${!!profile}; feed anchor rendered=${feedAnchor > 0} (mockProfile fallback hides the null state).`,
+      actual: `after skip: dev localStorage profile present=${!!profile}; feed toolbar visible=${toolbarVisible} (mockProfile fallback hides the null state).`,
       evidence: [evidence],
       codeRefs: [
         'src/lib/state/app-navigation.svelte.ts:120-140',

@@ -38,6 +38,9 @@
 
   const lastSuccessText = $derived(formatRelativeTime(snapshot.lastSuccessAt, now) ?? 'jamais');
   const p95Text = $derived(formatLatency(metrics.p95LatencyMs));
+  const failureSummary = $derived(
+    `${snapshot.totalFailures} échec${snapshot.totalFailures > 1 ? 's' : ''} sur ${metrics.totalCalls} appels`
+  );
   const failureRatePct = $derived(Math.round(metrics.failureRate * 100));
 
   const diagnosis = $derived.by<ConnectorDiagnosis>(() => {
@@ -76,7 +79,7 @@
     if (failureRatePct >= 30) {
       return {
         statusLabel: 'Fiabilité dégradée',
-        hint: `${failureRatePct}% d’échecs observés sur l’historique récent.`,
+        hint: failureSummary,
         tone: 'attention',
       };
     }
@@ -107,7 +110,7 @@
 
   <div
     class="flex shrink-0 flex-col items-end gap-0.5 text-micro"
-    title={`Dernier succès : ${lastSuccessText}. Latence p95 : ${p95Text}. Échecs : ${failureRatePct}%.`}
+    title={`Dernier succès : ${lastSuccessText}. Latence p95 : ${p95Text}. ${failureSummary}.`}
   >
     <span
       class={diagnosis.tone === 'incident'

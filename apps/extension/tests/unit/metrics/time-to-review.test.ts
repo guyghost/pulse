@@ -140,6 +140,8 @@ describe('computeTimeToReview', () => {
     expect(result.p50.value).toBe(6);
     expect(result.p95.value).toBeCloseTo(11.4, 10);
     expect(result.unviewed.value).toBeCloseTo(0.25, 10);
+    expect(result.unviewedCount).toBe(1);
+    expect(result.totalCount).toBe(4);
   });
 
   it('excludes invalid events: future capture, negative delay, orphan journal', () => {

@@ -373,9 +373,9 @@
         >
           {#each visibleNavItems as item}
             <button
-              class="soft-ring relative flex h-10 min-w-0 items-center justify-center overflow-hidden rounded-full text-caption font-medium transition-[flex-basis,flex-grow,padding,gap,background-color,color,transform] duration-[180ms] ease-out active:scale-[0.985] motion-reduce:duration-0
+              class="soft-ring relative flex h-10 min-w-0 items-center justify-center overflow-hidden rounded-full text-body font-semibold transition-[flex-basis,flex-grow,padding,gap,background-color,color,transform] duration-[180ms] ease-out active:scale-[0.985] motion-reduce:duration-0
               {nav.currentPage === item.page
-                ? 'flex-1 basis-0 gap-2 bg-disabled-gray/45 px-3 text-text-primary'
+                ? 'flex-1 basis-0 gap-1.5 bg-disabled-gray/45 px-1 text-text-primary'
                 : 'w-[clamp(2.25rem,10vw,2.75rem)] basis-auto flex-none gap-0 bg-subtle-gray px-0 text-text-subtle hover:bg-disabled-gray/35 hover:text-text-primary'}"
               aria-current={nav.currentPage === item.page ? 'page' : undefined}
               aria-label={item.ariaLabel ?? item.label}

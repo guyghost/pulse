@@ -26,7 +26,7 @@
 
   const chipClass = $derived(
     summary.tone === 'nominal'
-      ? 'bg-accent-green/10 text-accent-green'
+      ? 'bg-accent-green/10 text-[var(--color-grade-a-ink)]'
       : summary.tone === 'partial'
         ? 'bg-blueprint-blue/10 text-blueprint-blue-on-tint'
         : 'bg-subtle-gray text-text-muted'
@@ -34,7 +34,7 @@
 
   function valueClass(tone: ScanSummaryEvidenceTone): string {
     if (tone === 'success') {
-      return 'text-accent-green';
+      return 'text-[var(--color-grade-a-ink)]';
     }
     if (tone === 'critical') {
       return 'text-status-red-text';

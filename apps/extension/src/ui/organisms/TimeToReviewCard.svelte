@@ -99,10 +99,6 @@
     return `${sign}${formatHours(Math.abs(delta))} h`;
   }
 
-  function formatPercent(value: number): string {
-    return `${Math.round(value * 100)}%`;
-  }
-
   function formatPointsDelta(delta: number): string {
     const sign = delta < 0 ? '\u2212' : '+';
     return `${sign}${Math.round(Math.abs(delta) * 100)} pt`;
@@ -117,6 +113,9 @@
   }
 
   const stats = $derived(store.stats);
+  const unviewedLabel = $derived(
+    stats?.hasData ? `${stats.unviewedCount} sur un total de ${stats.totalCount}` : 'n/d'
+  );
   const series = $derived(stats?.series ?? []);
   const endDot = $derived(series.length > 0 ? lastNonNullP50(series) : null);
   const p50Segments = $derived(nonNullSegments(series));
@@ -127,8 +126,7 @@
     }
     const p50 = stats.p50.value === null ? 'n/d' : `${formatHours(stats.p50.value)} h`;
     const p95 = stats.p95.value === null ? 'n/d' : `${formatHours(stats.p95.value)} h`;
-    const unviewed = stats.unviewed.value === null ? 'n/d' : formatPercent(stats.unviewed.value);
-    return `Time to review : délai médian ${p50}, 95e percentile ${p95}, ${unviewed} de missions non vues, sur 30 jours.`;
+    return `Time to review : délai médian ${p50}, 95e percentile ${p95}, missions non vues, ${unviewedLabel}, sur 30 jours.`;
   });
 </script>
 
@@ -192,7 +190,7 @@
       />
       <TimeToReviewKpi
         label="Non vues"
-        value={stats.unviewed.value === null ? 'n/d' : formatPercent(stats.unviewed.value)}
+        value={String(stats.unviewedCount)}
         delta={stats.unviewed.delta === null ? null : formatPointsDelta(stats.unviewed.delta)}
         improved={stats.unviewed.delta !== null && stats.unviewed.delta < 0}
       />

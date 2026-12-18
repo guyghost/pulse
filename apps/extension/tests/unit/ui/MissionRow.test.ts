@@ -1,0 +1,130 @@
+import { describe, it, expect, vi } from 'vitest';
+import { mount, unmount } from 'svelte';
+import MissionRow from '../../../src/ui/molecules/MissionRow.svelte';
+import type { Mission } from '$lib/core/types/mission';
+import { missionRowSummary, panelText } from '$lib/core/panel/panel-row';
+
+const mission: Mission = {
+  id: 'dense-row',
+  title: 'Lead Svelte',
+  client: null,
+  description: '',
+  stack: ['Svelte', 'TypeScript', 'Node', 'Python'],
+  tjm: 650,
+  location: 'Paris',
+  remote: 'hybrid',
+  duration: null,
+  startDate: null,
+  publishedAt: null,
+  url: 'https://example.com/mission',
+  source: 'free-work',
+  scrapedAt: new Date('2026-12-01'),
+  seniority: null,
+  score: 85,
+  scoreBreakdown: null,
+  semanticScore: null,
+  semanticReason: null,
+};
+
+describe('panelText', () => {
+  it.each([
+    ['0% télétravail', 'sans télétravail'],
+    ['0 % remote', 'sans télétravail'],
+    ['０\u202f％ de télétravail', 'sans télétravail'],
+    ['Remote : 0٪', 'sans télétravail'],
+    ['100% télétravail', 'télétravail complet'],
+    ['100% remote', 'télétravail complet'],
+    ['Paris · １００\u00a0％ REMOTE', 'Paris · télétravail complet'],
+    ['10% télétravail', 'télétravail à 10 pour cent'],
+    ['Mission 90/100', 'Mission'],
+    ['Mission ９０／１００', 'Mission'],
+    ['Mission 90\u202f⁄\u00a0100', 'Mission'],
+    ['Mission 90∕100', 'Mission'],
+    ['Mission 90⧸100', 'Mission'],
+    ['Mission 0% remote 90/100', 'Mission sans télétravail'],
+  ])('preserves working conditions and strips ratings from %s', (source, expected) => {
+    expect(panelText(source)).toBe(expected);
+  });
+
+  it('falls back to a readable title when only a rating remains', () => {
+    expect(missionRowSummary({ ...mission, title: '90/100' }, null).title).toBe(
+      'Mission sans titre'
+    );
+  });
+});
+
+describe('MissionRow', () => {
+  it('opens the details from a single button and limits the stack to three skills', async () => {
+    const target = document.createElement('div');
+    const onInvestigate = vi.fn();
+    const component = mount(MissionRow, { target, props: { mission, onInvestigate } });
+    const row = target.querySelector('article')!;
+    expect(row.getAttribute('aria-label')).toContain(mission.title);
+    expect(row.textContent).toContain('Nouveau');
+    expect(row.textContent).toContain('Free-Work · Paris · Hybride');
+    expect(row.textContent).toContain('Svelte · TypeScript · Node');
+    expect(row.textContent).not.toContain('Python');
+    expect(row.textContent).toContain('650 €/j');
+    expect(row.querySelectorAll('button')).toHaveLength(1);
+    row.querySelector('button')!.click();
+    expect(onInvestigate).toHaveBeenCalledOnce();
+    await unmount(component);
+  });
+
+  it.each([
+    [84, 'A'],
+    [70, 'B'],
+    [44, 'C'],
+    [30, 'D'],
+    [5, 'F'],
+    [null, null],
+  ] as const)('shows the canonical grade for %s without a numeric score', async (score, grade) => {
+    const target = document.createElement('div');
+    const component = mount(MissionRow, {
+      target,
+      props: {
+        mission: {
+          ...mission,
+          score: null,
+          semanticScore: score,
+          tjm: null,
+          location: ' ',
+          remote: null,
+        },
+        isSeen: true,
+        onInvestigate: () => {},
+      },
+    });
+    expect(target.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe(
+      grade ? `Note ${grade}` : 'Non notée'
+    );
+    expect(target.textContent).not.toMatch(/Nouveau|%|\/100|Free-Work ·/);
+    expect(target.textContent).toContain('TJM à vérifier');
+    await unmount(component);
+  });
+
+  it('prioritizes the rate when two warnings apply and omits compatible modes', () => {
+    const onsite = { ...mission, remote: 'onsite' as const };
+    expect(missionRowSummary(onsite, { tjmMin: 700, remote: 'full' }).warning).toBe(
+      'Sous ton plancher'
+    );
+    expect(missionRowSummary(onsite, { tjmMin: 650, remote: 'full' }).warning).toBe('Sur site');
+    expect(missionRowSummary(onsite, { tjmMin: 600, remote: 'any' }).warning).toBeNull();
+    expect(missionRowSummary(onsite, null).warning).toBeNull();
+  });
+
+  it('removes rating figures from source text and accessible names', () => {
+    const summary = missionRowSummary(
+      {
+        ...mission,
+        title: 'Lead ９０／１００',
+        location: '100% Remote',
+        stack: ['React 90 %', 'Vue'],
+      },
+      null
+    );
+    expect(summary.title).toBe('Lead');
+    expect(summary.meta).toBe('Free-Work · télétravail complet · Hybride');
+    expect(summary.technologies).toBe('React · Vue');
+  });
+});

@@ -126,6 +126,15 @@ describe('createLinkCopyController', () => {
     expect(controller.status).toBe('copied');
   });
 
+  it('does not arm a late feedback timer when the sheet closes during a write', async () => {
+    const clock = createManualClock();
+    const controller = createLinkCopyController(createClipboard(), clock.delay);
+    const pending = controller.copy('https://example.com/mission-1');
+    controller.dispose();
+    await pending;
+    expect(clock.pendingCount()).toBe(0);
+  });
+
   it('dispose() est idempotent', () => {
     const clock = createManualClock();
     const controller = createLinkCopyController(createClipboard(), clock.delay);

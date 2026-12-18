@@ -198,7 +198,7 @@
     },
     onRejected: () => onDismiss('button'),
   }}
-  class="pointer-events-none fixed inset-0 z-50"
+  class="panel-026-typography pointer-events-none fixed inset-0 z-50"
   data-testid="feed-filter-sheet-layer"
 >
   <button
@@ -355,9 +355,7 @@
             onclick={filter.onSelect}
           >
             <Icon name={filter.icon} size={15} class={filter.active ? 'text-blueprint-blue' : ''} />
-            <span
-              class="max-w-full truncate text-[0.6875rem] font-medium tracking-[-0.015em] min-[400px]:text-xs"
-            >
+            <span class="max-w-full truncate text-panel-min font-medium tracking-[-0.015em]">
               {filter.label}
             </span>
           </button>
@@ -469,9 +467,7 @@
                   </span>
                 {/if}
               </span>
-              <span
-                class="w-full truncate text-[0.5625rem] font-medium text-text-secondary min-[400px]:text-micro"
-              >
+              <span class="w-full truncate text-panel-min font-medium text-text-secondary">
                 {source.shortLabel}
               </span>
             </button>
@@ -495,7 +491,7 @@
                     onerror={() => markSourceIconFailed(source.value)}
                   />
                 {:else}
-                  <span class="text-[0.4375rem] font-bold text-text-secondary">
+                  <span class="text-panel-min font-bold text-text-secondary">
                     {source.label.slice(0, 2).toUpperCase()}
                   </span>
                 {/if}
@@ -553,7 +549,7 @@
           {#each MISSION_CATEGORIES as category (category)}
             <Chip
               label={MISSION_CATEGORY_LABELS[category]}
-              size="sm"
+              size="md"
               selected={draft.selectedCategory === category}
               onclick={() => handleCategorySelect(category)}
             />

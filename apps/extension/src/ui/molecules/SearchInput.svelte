@@ -12,7 +12,7 @@
   }: {
     value?: string;
     onSearch?: (query: string) => void;
-    variant?: 'default' | 'dock';
+    variant?: 'default' | 'toolbar';
     placeholder?: string;
     inputRef?: HTMLInputElement | null;
   } = $props();
@@ -50,23 +50,25 @@
 </script>
 
 <div class="relative h-full w-full min-w-0">
-  <div class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted">
-    <Icon name="search" size={variant === 'dock' ? 16 : 14} />
+  <div class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted">
+    <Icon name="search" size={variant === 'toolbar' ? 16 : 14} />
   </div>
   <input
     bind:this={inputRef}
     type="text"
     {placeholder}
-    class="w-full text-body text-text-primary placeholder:text-text-muted transition-all duration-200 focus:outline-none pl-10 pr-10 {variant ===
-    'dock'
-      ? 'h-full rounded-full bg-transparent'
+    aria-label={placeholder}
+    class="w-full text-body text-text-primary placeholder:text-[var(--color-panel-muted)] transition-all duration-200 focus:outline-none pl-9 {search.query
+      ? 'pr-9'
+      : 'pr-2'} {variant === 'toolbar'
+      ? 'h-9 rounded-[9px] border border-border-control bg-surface-white'
       : 'soft-ring rounded-xl border border-border-light bg-surface-white py-3 focus:border-blueprint-blue/30 focus:ring-2 focus:ring-blueprint-blue/15'}"
     value={search.query}
     oninput={search.handleInput}
   />
   {#if search.query}
     <button
-      class="absolute right-3 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full bg-subtle-gray text-text-muted transition-colors duration-200 hover:text-text-primary"
+      class="absolute right-1.5 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full bg-subtle-gray text-text-muted transition-colors duration-200 hover:text-text-primary"
       onclick={search.handleClear}
       aria-label="Effacer la recherche"
     >

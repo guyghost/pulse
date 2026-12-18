@@ -35,7 +35,7 @@
     {/each}
   </span>
   {#if showValue}
-    <span class="font-mono text-[10px] leading-none text-blueprint-blue tabular-nums">
+    <span class="font-mono text-panel-min leading-none text-blueprint-blue tabular-nums">
       {clamped.toFixed(2)}
     </span>
   {/if}

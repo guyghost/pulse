@@ -2,13 +2,14 @@ import { test, expect } from '@playwright/test';
 import {
   showHiddenMissions,
   ensureFeedVisible,
-  favoriteButton,
+  favoriteMission,
   favoritesToggle,
-  hideButton,
-  expandMission,
+  hideMission,
+  openMissionDetails,
+  closeMissionDetails,
+  openMissionMenu,
   missionCards,
   toggleFavoritesFilter,
-  unfavoriteButton,
   expectMissionCount,
   clearAndInjectMissions,
 } from './helpers';
@@ -32,9 +33,7 @@ test.describe('Hidden Missions Flow', () => {
     const initialCount = await missionCards(page).count();
 
     const card = missionCards(page).first();
-    await expandMission(card);
-    await expect(hideButton(card)).toBeVisible({ timeout: 3000 });
-    await hideButton(card).click();
+    await hideMission(card);
 
     await expectMissionCount(page, initialCount - 1);
     await expect(page.getByRole('button', { name: /Voir les ignorées/ })).toBeVisible({
@@ -48,12 +47,19 @@ test.describe('Hidden Missions Flow', () => {
     const initialCount = await missionCards(page).count();
 
     const card = missionCards(page).first();
-    await expandMission(card);
-    await hideButton(card).click();
+    await hideMission(card);
     await expectMissionCount(page, initialCount - 1);
 
     await showHiddenMissions(page);
     await expectMissionCount(page, initialCount);
+    const dialog = await openMissionDetails(card);
+    await (
+      await openMissionMenu(dialog)
+    )
+      .getByRole('menuitemcheckbox', { name: 'Restaurer' })
+      .click();
+    await closeMissionDetails(dialog);
+    await expect(page.getByRole('button', { name: /Masquer les ignorées/ })).toHaveCount(0);
   });
 
   test('hidden missions link is not visible when none are hidden', async ({ page }) => {
@@ -69,13 +75,8 @@ test.describe('Hidden Missions Flow', () => {
 
     // Favorite the first card
     const firstCard = missionCards(page).first();
-    await favoriteButton(firstCard).click();
-    await expect(unfavoriteButton(firstCard)).toBeVisible({ timeout: 3000 });
-
-    // Hide a different card
-    const cards = missionCards(page);
-    await expandMission(cards.nth(1));
-    await hideButton(cards.nth(1)).click();
+    await favoriteMission(firstCard);
+    await hideMission(missionCards(page).nth(1));
     await expectMissionCount(page, initialCount - 1);
 
     // Show only favorites (opens the operational dashboard)

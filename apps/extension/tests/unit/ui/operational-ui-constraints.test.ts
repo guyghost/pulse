@@ -59,6 +59,7 @@ describe('operational UI constraints', () => {
     for (const file of requiredPages) {
       const source = readFileSync(file, 'utf8');
       const hasOfflineState =
+        (source.includes('buildFeedStory({') && source.includes('isOffline: page.isOffline')) ||
         source.includes('OfflineNotice') ||
         source.includes('Mode hors ligne') ||
         source.includes('Hors ligne');
@@ -108,7 +109,7 @@ describe('operational UI constraints', () => {
     expect(feedSource).toContain('data-testid="feed-scroll-container"');
     expect(feedSource).toContain('data-testid="mission-feed"');
     expect(feedSource).toContain(
-      "class=\"px-4 pt-4 focus:outline-none {page.arrivalStackVisible ? 'pb-40' : 'pb-28'}\""
+      "class=\"focus:outline-none {page.arrivalStackVisible ? 'pb-28' : ''}\""
     );
     expect(feedSource).not.toContain('class="flex-1 overflow-y-auto px-4 pb-5 pt-4"');
     expect(appSource).toContain(
@@ -173,7 +174,7 @@ describe('operational UI constraints', () => {
     // buildFeedStory was extracted to the functional core (pure presentation
     // logic); the new-mission cue string now lives there, not in FeedPage.
     expect(storySource).toContain('Voir les ${newCount} nouvelles missions');
-    expect(source).toContain('visibleFeedMissionLabel');
+    expect(source).toContain('data-mission-count={visibleFeedMissionCount}');
     // The below-the-fold cue layer is gone: missions start in the first viewport.
     expect(source).not.toContain('mission-scroll-cue');
     expect(source).not.toContain('missionFeedReached');
@@ -201,20 +202,20 @@ describe('operational UI constraints', () => {
     expect(source).not.toContain('isPremium');
   });
 
-  it('keeps the missions list as the primary surface, with counts inline in the header', () => {
+  it('keeps the missions list as the primary surface, with secondary controls collapsed', () => {
     const feedSource = readFileSync('src/ui/pages/FeedPage.svelte', 'utf8');
     const applicationsSource = readFileSync('src/ui/pages/ApplicationsPage.svelte', 'utf8');
 
-    // Content-first restructure: the "À voir" / "Pour vous" overview was removed;
-    // the compact header carries the mission count inline instead.
     expect(feedSource).not.toContain('data-testid="mission-overview"');
-    expect(feedSource).not.toContain('Pour vous');
-    expect(feedSource).toContain('formatMissionCount(page.visibleCount)');
-    expect(feedSource).toContain('{page.visibleCount}');
-    // Decision presets sit in the header, before the feed — triage is one tap away.
+    expect(feedSource).toContain('<LastScanInfo');
+    expect(feedSource).toContain('let showAdvancedControls = $state(false)');
+    const toolbarIdx = feedSource.indexOf('<FeedToolbar');
+    const detailsIdx = feedSource.indexOf('{#if showAdvancedControls}');
     const presetsIdx = feedSource.indexOf('aria-label="Presets métier du feed"');
-    const feedIdx = feedSource.indexOf('data-testid="mission-feed-anchor"');
-    expect(presetsIdx).toBeGreaterThan(-1);
+    const feedIdx = feedSource.indexOf('data-testid="mission-feed"');
+    expect(toolbarIdx).toBeGreaterThan(-1);
+    expect(detailsIdx).toBeGreaterThan(toolbarIdx);
+    expect(presetsIdx).toBeGreaterThan(detailsIdx);
     expect(presetsIdx).toBeLessThan(feedIdx);
     expect(applicationsSource).toContain('data-testid="application-activity-overview"');
     expect(applicationsSource).toContain('Aujourd’hui');
@@ -470,8 +471,7 @@ describe('operational UI constraints', () => {
     expect(source).not.toContain('{@render feedActionQueueBlock(true)}');
     expect(source).not.toContain('{@render feedActionQueueBlock(false)}');
 
-    // Business presets stay one tap from the top as quiet header chips
-    // (content-first: triage shortcuts ride along, they don't lead).
+    // Presets remain available in operational details.
     expect(source).toContain('aria-label="Presets métier du feed"');
     expect(source).toContain('page.applyDecisionPreset(preset.id)');
     // The story strip only renders when the feed needs attention AND missions
@@ -513,8 +513,11 @@ describe('operational UI constraints', () => {
     expect(storySource).toContain('inlineIconClass');
     expect(storySource).toContain('<span class="min-w-0 truncate">{primaryActionLabel}</span>');
     expect(badgeSource).toContain('whitespace-nowrap');
-    expect(feedSource).toContain('data-testid="feed-hero-card"');
-    expect(feedSource).toContain("'sticky top-0 z-20 rounded-b-2xl");
+    expect(feedSource).toContain('<FeedToolbar');
+    expect(feedSource).toContain('data-testid="feed-keyboard-strip"');
+    expect(feedSource.indexOf('<FeedToolbar')).toBeLessThan(
+      feedSource.indexOf('data-testid="mission-feed"')
+    );
   });
 
   it('keeps feed filters decision-oriented with business presets', () => {
@@ -555,7 +558,7 @@ describe('operational UI constraints', () => {
     const virtualFeedSource = readFileSync('src/ui/organisms/VirtualMissionFeed.svelte', 'utf8');
 
     expect(drawerSource).toContain('Transformer la décision');
-    expect(drawerSource).toContain('Mettre en suivi');
+    expect(drawerSource).toContain('Suivre');
     expect(drawerSource).toContain('Comparer');
     expect(drawerSource).toContain('Masquer');
     expect(drawerSource).toContain('Pourquoi cette note ?');
@@ -574,15 +577,14 @@ describe('operational UI constraints', () => {
     expect(feedSource).toContain('onSelectForTracking');
     expect(feedSource).toContain('function handleInvestigationSelectForTracking()');
     expect(feedSource).toContain("handleTrackingTransition(investigationMission.id, 'selected')");
-    expect(virtualFeedSource).toContain('trackingByMissionId');
-    expect(virtualFeedSource).toContain('onStatusTransition');
+    expect(virtualFeedSource).toContain('<MissionRow');
+    expect(drawerSource).toContain('onStatusTransition');
   });
 
   it('keeps feed tracking timestamps visible after status changes', () => {
     const cardSource = readFileSync('src/ui/molecules/MissionCard.svelte', 'utf8');
     const drawerSource = readFileSync('src/ui/organisms/MissionInvestigationDrawer.svelte', 'utf8');
     const feedSource = readFileSync('src/ui/pages/FeedPage.svelte', 'utf8');
-    const virtualFeedSource = readFileSync('src/ui/organisms/VirtualMissionFeed.svelte', 'utf8');
 
     expect(cardSource).toContain('trackingUpdatedAt');
     expect(cardSource).toContain('Modifié {trackingUpdatedLabel}');
@@ -591,7 +593,7 @@ describe('operational UI constraints', () => {
     expect(feedSource).toContain(
       'trackingUpdatedAt={getTrackingUpdatedAt(investigationMission.id)}'
     );
-    expect(virtualFeedSource).toContain('getLastTransitionTime(missionTracking)');
+    expect(feedSource).toContain('getLastTransitionTime(');
   });
 
   it('keeps feed status transitions undoable', () => {
@@ -648,8 +650,8 @@ describe('operational UI constraints', () => {
 
     expect(cardSource).toContain('Ajouter la mission à la comparaison');
     expect(cardSource).toContain('Trois missions sont déjà sélectionnées');
-    expect(virtualFeedSource).toContain('comparisonMissionIds');
-    expect(virtualFeedSource).toContain('comparisonLimitReached');
+    expect(virtualFeedSource).not.toContain('comparisonMissionIds');
+    expect(feedSource).toContain('compareDisabled={page.comparisonMissionIds.length >= 3');
     expect(feedSource).toContain('let showComparison = $state(false)');
     expect(feedSource).toContain('function openComparison()');
     expect(feedSource).toContain('onclick={openComparison}');

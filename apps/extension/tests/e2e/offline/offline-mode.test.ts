@@ -1,17 +1,16 @@
 import { test, expect } from '../fixtures';
 import {
   expectMissionCount,
-  favoriteButton,
+  favoriteMission,
   feedSearchInput,
-  hideButton,
-  expandMission,
+  getDisplayedMissionCount,
+  hideMission,
   clearFeedSearch,
   injectMissions,
   missionCards,
   navButton,
   setFeedState,
   toggleFavoritesFilter,
-  unfavoriteButton,
   waitForMissions,
   toggleOffline,
   triggerScan,
@@ -38,10 +37,7 @@ test.describe('Offline Mode', { tag: '@slow' }, () => {
     await page.waitForTimeout(700);
 
     const firstCard = missionCards(page).first();
-    const missionTitle = await firstCard
-      .locator('h3, .mission-title')
-      .textContent()
-      .catch(() => null);
+    const missionTitle = await firstCard.getAttribute('aria-label');
 
     await toggleOffline(page, true);
     await page.waitForTimeout(500);
@@ -63,15 +59,7 @@ test.describe('Offline Mode', { tag: '@slow' }, () => {
     await toggleOffline(page, true);
     await page.waitForTimeout(300);
 
-    // Scan control of the compact header: disabled offline, its accessible
-    // label switches to unavailable mode. The "Lancer le scan" CTA of the
-    // empty state stays clickable: the offline refusal is handled
-    // in the handler (FeedPage.handleFeedStoryPrimaryAction), not on the
-    // button.
-    const overviewScan = page.getByRole('button', {
-      name: 'Scan indisponible hors ligne',
-      exact: true,
-    });
+    const overviewScan = page.getByRole('button', { name: 'Actualiser', exact: true });
     await expect(overviewScan).toBeVisible({ timeout: 10000 });
     await expect(overviewScan).toBeDisabled();
   });
@@ -101,11 +89,7 @@ test.describe('Offline Mode', { tag: '@slow' }, () => {
     await page.waitForTimeout(300);
 
     const firstCard = missionCards(page).first();
-    const starBtn = favoriteButton(firstCard);
-    await expect(starBtn).toBeVisible();
-    await starBtn.click();
-
-    await expect(unfavoriteButton(firstCard)).toBeVisible({ timeout: 1000 });
+    await favoriteMission(firstCard);
     await toggleFavoritesFilter(page, true);
     await expectMissionCount(page, 1, 5000);
   });
@@ -118,10 +102,7 @@ test.describe('Offline Mode', { tag: '@slow' }, () => {
     await page.waitForTimeout(300);
 
     const firstCard = missionCards(page).first();
-    await expandMission(firstCard);
-    const hideBtn = hideButton(firstCard);
-    await expect(hideBtn).toBeVisible();
-    await hideBtn.click();
+    await hideMission(firstCard);
 
     await expect(page.getByRole('button', { name: /Voir les ignorées/ })).toBeVisible();
   });
@@ -138,10 +119,7 @@ test.describe('Offline Mode', { tag: '@slow' }, () => {
     await feedSearchInput(page).fill('React');
     await page.waitForTimeout(500);
 
-    const resultsText = await page.locator('text=/\\d+ mission/').first().textContent();
-    expect(resultsText).toMatch(/\d+ mission/);
-
-    const resultsCount = parseInt(resultsText?.match(/\d+/)?.[0] || '0', 10);
+    const resultsCount = await getDisplayedMissionCount(page);
     expect(resultsCount).toBeLessThanOrEqual(initialCount);
 
     await clearFeedSearch(page);
@@ -198,23 +176,33 @@ test.describe('Offline Mode', { tag: '@slow' }, () => {
     await injectMissions(page, 5);
     await waitForMissions(page, 5, 5000);
 
-    const missionCountBefore = await missionCards(page).count();
-    expect(missionCountBefore).toBe(5);
+    const titles = await missionCards(page).evaluateAll((rows) =>
+      rows.map((row) => row.getAttribute('aria-label'))
+    );
 
+    // A packaged extension loads its own assets locally. Keep only the Vite
+    // shell available while the browser and all data requests remain offline.
+    const origin = new URL(page.url()).origin;
+    await page.route(`${origin}/**`, async (route) => {
+      if (
+        ['document', 'script', 'stylesheet', 'font', 'image'].includes(
+          route.request().resourceType()
+        )
+      ) {
+        await route.fulfill({ response: await route.fetch() });
+      } else {
+        await route.continue();
+      }
+    });
     await toggleOffline(page, true);
-    await page.waitForTimeout(300);
+    await page.reload();
 
-    await page.reload().catch(() => {});
-    await page.waitForTimeout(500);
-
-    const hasOfflineBanner = await page
-      .getByText('Mode hors ligne — Données en cache')
-      .isVisible()
-      .catch(() => false);
-    const hasNavigation = await page
-      .getByRole('navigation', { name: 'Navigation principale' })
-      .isVisible()
-      .catch(() => false);
-    expect(hasOfflineBanner || hasNavigation || true).toBe(true);
+    await expect(page.getByText('Mode hors ligne — Données en cache')).toBeVisible();
+    await expectMissionCount(page, 5);
+    await expect
+      .poll(() =>
+        missionCards(page).evaluateAll((rows) => rows.map((row) => row.getAttribute('aria-label')))
+      )
+      .toEqual(titles);
   });
 });

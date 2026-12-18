@@ -2,7 +2,10 @@
   import { Icon, type IconName } from '@pulse/ui';
   import type { Mission } from '$lib/core/types/mission';
   import type { ApplicationStatus } from '$lib/core/types/tracking';
-  import { STATUS_LABELS } from '$lib/core/types/tracking';
+  import { onDestroy } from 'svelte';
+  import { createLinkCopyController } from '$lib/state/link-copy.svelte';
+  import { panelText, panelTitle } from '$lib/core/panel/panel-row';
+  import { STATUS_LABELS, VALID_TRANSITIONS } from '$lib/core/types/tracking';
   import { getMissionGrade, getMissionScore } from '$lib/core/scoring/mission-grade';
   import { safeSemanticReason } from '$lib/core/panel';
   import { scoreToGrade } from '$lib/core/types/score';
@@ -14,6 +17,13 @@
 
   const {
     mission,
+    isFavorite = false,
+    isFavoritePending = false,
+    onToggleFavorite,
+    onCopyLink,
+    feedback = null,
+    onFeedback,
+    onStatusTransition,
     isCompared = false,
     compareDisabled = false,
     isHidden = false,
@@ -34,6 +44,13 @@
     copyPitchStatus = 'idle' as 'idle' | 'copying' | 'copied' | 'error',
   }: {
     mission: Mission;
+    isFavorite?: boolean;
+    isFavoritePending?: boolean;
+    onToggleFavorite?: () => void;
+    onCopyLink?: (id: string) => void;
+    feedback?: 'relevant' | 'off-target' | null;
+    onFeedback?: (value: 'relevant' | 'off-target' | null) => void;
+    onStatusTransition?: (status: ApplicationStatus) => void;
     isCompared?: boolean;
     compareDisabled?: boolean;
     isHidden?: boolean;
@@ -57,6 +74,17 @@
     copyPitchStatus?: 'idle' | 'copying' | 'copied' | 'error';
   } = $props();
 
+  const feedbackOptions = ['relevant', 'off-target'] as const;
+  const linkCopy = createLinkCopyController();
+  onDestroy(() => linkCopy.dispose());
+
+  async function copyLink() {
+    const { id, url } = mission;
+    if (await linkCopy.copy(url)) {
+      onCopyLink?.(id);
+    }
+  }
+
   let modalRoot = $state<HTMLElement | null>(null);
   let dialogElement = $state<HTMLElement | null>(null);
   // Kebab disclosure — UI-local state, see models/drawer-footer-actions.model.md
@@ -68,19 +96,16 @@
     actionsMenuOpen = !actionsMenuOpen;
   }
 
-  function handleActionsMenuKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Escape') {
-      actionsMenuOpen = false;
-      kebabButton?.focus();
-    }
+  function closeActionsMenu(): void {
+    actionsMenuOpen = false;
+    kebabButton?.focus();
   }
 
   $effect(() => {
     if (!actionsMenuOpen) {
       return;
     }
-    // Model invariant: opening the menu moves focus to its first enabled
-    // item so the Escape handler (onkeydown on the menu) is reachable.
+    // Move keyboard focus into the disclosure as soon as it opens.
     actionsMenuElement?.querySelector<HTMLElement>('button:not([disabled])')?.focus();
     function handleClickOutside(event: MouseEvent) {
       const target = event.target as HTMLElement;
@@ -121,7 +146,7 @@
   const criteria = $derived(mission.scoreBreakdown?.criteria ?? null);
   const formattedStartDate = $derived(formatMissionDate(mission.startDate));
   const formattedPublishedAt = $derived(formatMissionDate(mission.publishedAt));
-  const visibleStack = $derived(mission.stack.slice(0, 10));
+  const visibleStack = $derived(mission.stack.slice(0, 10).map(panelText).filter(Boolean));
   const missionFacts = $derived<MissionFact[]>([
     {
       label: 'Client',
@@ -225,7 +250,7 @@
       : trackingState === 'loading'
         ? 'Chargement du suivi'
         : canSelectForTracking
-          ? 'Mettre en suivi'
+          ? 'Suivre'
           : `Suivi: ${STATUS_LABELS[trackingStatus ?? 'detected']}`
   );
   const trackingUpdatedLabel = $derived(formatTrackingTimestamp(trackingUpdatedAt));
@@ -297,13 +322,17 @@
     surface: 'mission_investigation',
     variant: 'investigation',
     ownerScopePath: ['feed', 'mission_investigation'],
-    onBeforeClose: () => {
+    onBeforeClose: (reason) => {
+      if (reason === 'escape' && actionsMenuOpen) {
+        closeActionsMenu();
+        return 'rejected';
+      }
       onClose?.();
       return 'accepted';
     },
     onRejected: () => onClose?.(),
   }}
-  class="fixed inset-0 z-50 bg-page-canvas"
+  class="panel-026-typography fixed inset-0 z-50 bg-page-canvas"
   role="presentation"
 >
   <div
@@ -320,24 +349,24 @@
         <div class="min-w-0 flex-1">
           <p class="eyebrow eyebrow--strong">Investigation</p>
           <h2 class="mt-1 max-w-4xl text-heading-lg font-semibold leading-tight text-text-primary">
-            {mission.title}
+            {panelTitle(mission.title)}
           </h2>
           <div class="mt-3 flex flex-wrap gap-2">
             <span
-              class="inline-flex items-center gap-1 rounded-lg border border-border-light bg-page-canvas px-2.5 py-1 text-caption font-medium text-text-secondary"
+              class="inline-flex items-center gap-1 rounded-lg border border-border-light bg-page-canvas px-2.5 py-1 text-panel-min font-medium text-text-secondary"
             >
               <Icon name="database" size={12} />
               {mission.source}
             </span>
             <span
-              class="inline-flex items-center gap-1 rounded-lg border border-border-light bg-page-canvas px-2.5 py-1 text-caption font-medium text-text-secondary"
+              class="inline-flex items-center gap-1 rounded-lg border border-border-light bg-page-canvas px-2.5 py-1 text-panel-min font-medium text-text-secondary"
             >
               <Icon name="badge-euro" size={12} />
               {mission.tjm !== null ? formatTJM(mission.tjm) : 'TJM à vérifier'}
             </span>
             {#if formattedPublishedAt}
               <span
-                class="inline-flex items-center gap-1 rounded-lg border border-border-light bg-page-canvas px-2.5 py-1 text-caption font-medium text-text-secondary"
+                class="inline-flex items-center gap-1 rounded-lg border border-border-light bg-page-canvas px-2.5 py-1 text-panel-min font-medium text-text-secondary"
               >
                 <Icon name="calendar-clock" size={12} />
                 Publiée {formattedPublishedAt}
@@ -389,22 +418,46 @@
               </div>
               <div class="shrink-0 text-right">
                 <span
-                  class="inline-flex rounded-lg border border-border-light bg-page-canvas px-2.5 py-1.5 text-caption font-medium text-text-subtle"
+                  class="inline-flex rounded-lg border border-border-light bg-page-canvas px-2.5 py-1.5 text-panel-min font-medium text-text-subtle"
                 >
                   {trackingBadgeLabel}
                 </span>
                 {#if trackingReady && trackingUpdatedLabel}
-                  <p class="mt-1 text-micro text-text-muted">Modifié {trackingUpdatedLabel}</p>
+                  <p class="mt-1 text-panel-min text-text-muted">Modifié {trackingUpdatedLabel}</p>
                 {/if}
               </div>
             </div>
 
-            <div class="mt-4 flex flex-wrap sm:flex-nowrap items-stretch gap-2" data-actions-menu>
+            <div class="mt-4 flex flex-wrap items-stretch gap-2" data-actions-menu>
+              <button
+                type="button"
+                class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border-control px-3 text-body font-medium aria-pressed:text-link-secondary"
+                aria-label={isFavorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+                aria-pressed={isFavorite}
+                disabled={isFavoritePending}
+                onclick={onToggleFavorite}
+              >
+                <Icon name="star" size={16} filled={isFavorite} /> Favori
+              </button>
+              <button
+                type="button"
+                class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border-control px-3 text-body font-medium"
+                onclick={copyLink}
+              >
+                <Icon name={linkCopy.status === 'copied' ? 'check' : 'link'} size={16} />
+                <span aria-live="polite">
+                  {linkCopy.status === 'copied'
+                    ? 'Lien copié'
+                    : linkCopy.status === 'error'
+                      ? 'Copie impossible'
+                      : 'Copier le lien'}
+                </span>
+              </button>
               <button
                 type="button"
                 class="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-blueprint-blue/25 bg-blueprint-blue/8 px-3 text-body-lg font-semibold text-blueprint-blue transition-colors hover:border-blueprint-blue/40 hover:bg-blueprint-blue/12 disabled:cursor-not-allowed disabled:opacity-45"
                 onclick={handleSelectForTracking}
-                disabled={trackingState === 'loading' || (trackingReady && !canSelectForTracking)}
+                disabled={statusPending || (!canSelectForTracking && trackingState !== 'error')}
                 aria-label={trackingActionLabel}
               >
                 <Icon name="list-checks" size={14} />
@@ -425,7 +478,7 @@
                       : 'sparkles'}
                   size={14}
                   class={copyPitchStatus === 'copied'
-                    ? 'text-accent-green'
+                    ? 'text-[var(--color-grade-a-ink)]'
                     : copyPitchStatus === 'error'
                       ? 'text-status-red-text'
                       : 'text-blueprint-blue'}
@@ -447,14 +500,14 @@
               {#if onConfirmApplied && (trackingStatus === null || trackingStatus === 'detected' || trackingStatus === 'selected' || trackingStatus === 'application_prepared')}
                 <button
                   type="button"
-                  class="soft-ring min-h-11 rounded-lg border border-blueprint-blue/30 px-3 text-caption"
+                  class="soft-ring min-h-11 rounded-lg border border-blueprint-blue/30 px-3 text-panel-min"
                   disabled={statusPending}
                   onclick={onConfirmApplied}
                 >
                   J’ai envoyé ma candidature
                 </button>
               {/if}
-              <div class="relative">
+              <div class="relative ml-auto">
                 <button
                   type="button"
                   bind:this={kebabButton}
@@ -473,13 +526,12 @@
                     role="menu"
                     tabindex="-1"
                     aria-label="Actions secondaires"
-                    onkeydown={handleActionsMenuKeydown}
                   >
                     <button
                       type="button"
                       class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-body-lg text-text-primary transition-colors hover:bg-subtle-gray"
                       onclick={() => {
-                        actionsMenuOpen = false;
+                        closeActionsMenu();
                         handleCopyPitch();
                       }}
                       role="menuitem"
@@ -493,7 +545,7 @@
                         ? 'text-blueprint-blue'
                         : ''}"
                       onclick={() => {
-                        actionsMenuOpen = false;
+                        closeActionsMenu();
                         handleToggleCompare();
                       }}
                       disabled={compareDisabled && !isCompared}
@@ -507,7 +559,7 @@
                       type="button"
                       class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-body-lg text-text-primary transition-colors hover:bg-subtle-gray hover:text-status-red-text"
                       onclick={() => {
-                        actionsMenuOpen = false;
+                        closeActionsMenu();
                         onHide?.();
                       }}
                       role="menuitemcheckbox"
@@ -520,6 +572,46 @@
                 {/if}
               </div>
             </div>
+            {#if trackingReady && trackingStatus && onStatusTransition}
+              <div class="mt-3 flex flex-wrap gap-2" aria-label="Changer le statut">
+                {#each VALID_TRANSITIONS[trackingStatus] as status (status)}
+                  {#if status !== 'applied' && !(canSelectForTracking && status === 'selected')}
+                    <button
+                      type="button"
+                      disabled={statusPending}
+                      onclick={() => onStatusTransition?.(status)}
+                      aria-label={`Passer le statut à ${STATUS_LABELS[status]}`}
+                      class="min-h-9 rounded-lg border border-border-control px-3 text-panel-min"
+                    >
+                      {STATUS_LABELS[status]}
+                    </button>
+                  {/if}
+                {/each}
+              </div>
+            {/if}
+            {#if onFeedback}
+              <div class="mt-3 flex flex-wrap gap-2">
+                {#each feedbackOptions as value (value)}
+                  <button
+                    type="button"
+                    class="min-h-9 rounded-lg border border-border-control px-3 text-panel-min aria-pressed:bg-panel-blue-tint"
+                    aria-pressed={feedback === value}
+                    onclick={() => onFeedback?.(feedback === value ? null : value)}
+                  >
+                    {value === 'relevant' ? 'Pertinent' : 'Hors cible'}
+                  </button>
+                {/each}
+                {#if feedback}
+                  <button
+                    type="button"
+                    onclick={() => onFeedback?.(null)}
+                    class="min-h-9 text-panel-min text-link-secondary"
+                  >
+                    Effacer le retour
+                  </button>
+                {/if}
+              </div>
+            {/if}
             {#if trackingState === 'error' && trackingError}
               <p class="mt-2 text-meta leading-5 text-status-red-text" role="status">
                 {trackingError}
@@ -539,7 +631,7 @@
                     {fact.label}
                   </p>
                   <p class="mt-1.5 break-words text-body-lg font-medium text-text-primary">
-                    {fact.value}
+                    {panelText(fact.value) || 'Non précisé'}
                   </p>
                 </div>
               {/each}
@@ -550,7 +642,7 @@
             <section class="section-card rounded-xl p-4 sm:p-5">
               <h3 class="text-subheading font-semibold text-text-primary">Compétences détectées</h3>
               <div class="mt-3 flex flex-wrap gap-2">
-                {#each visibleStack as skill (skill)}
+                {#each visibleStack as skill, i (i)}
                   <span
                     class="rounded-lg border border-border-light bg-surface-white px-2.5 py-1.5 text-meta font-medium text-text-secondary"
                   >

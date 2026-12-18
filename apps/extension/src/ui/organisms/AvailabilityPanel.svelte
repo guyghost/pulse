@@ -48,7 +48,11 @@
   } {
     switch (status) {
       case 'done':
-        return { icon: 'check-circle', label: 'Diffusée', class: 'text-accent-green' };
+        return {
+          icon: 'check-circle',
+          label: 'Diffusée',
+          class: 'text-[var(--color-grade-a-ink)]',
+        };
       case 'copying':
         return { icon: 'loader-2', label: 'Ouverture…', class: 'text-blueprint-blue', spin: true };
       case 'error':

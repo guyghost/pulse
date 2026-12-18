@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { dismissFeedTour, expandMission, SIDE_PANEL } from './helpers';
+import { dismissFeedTour, openMissionDetails, SIDE_PANEL } from './helpers';
 
 const mission = {
   id: 'feed-tracking-failure-proof',
@@ -186,13 +186,7 @@ async function openTrackingAction(page: Page): Promise<ReturnType<Page['getByRol
     .getByRole('article')
     .filter({ hasText: mission.title });
   await expect(card).toBeVisible({ timeout: 10_000 });
-  // `Analyser →` lives inside the card's quiet disclosure.
-  await expandMission(card);
-  await card.getByRole('button', { name: /Analyser/ }).click();
-
-  const dialog = page.getByRole('dialog', { name: 'Investigation mission' });
-  await expect(dialog).toBeVisible();
-  return dialog;
+  return openMissionDetails(card);
 }
 
 function readBrowserFailures(page: Page): Promise<{ requests: string[]; unhandled: string[] }> {
@@ -247,13 +241,13 @@ test.describe('Feed tracking failure settlement', () => {
     await mockFeedTrackingBridge(page, 'transition-failure');
     const dialog = await openTrackingAction(page);
 
-    await dialog.getByRole('button', { name: 'Mettre en suivi' }).click();
+    await dialog.getByRole('button', { name: 'Suivre' }).click();
 
     await expect(
       page.getByText('Impossible d’enregistrer le nouveau statut.', { exact: true })
     ).toBeVisible();
     await expect(dialog.getByText('Non suivie', { exact: true })).toBeVisible();
-    await expect(dialog.getByRole('button', { name: 'Mettre en suivi' })).toBeEnabled();
+    await expect(dialog.getByRole('button', { name: 'Suivre' })).toBeEnabled();
     await expect(page.getByText('Statut: Sélectionnée', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Annuler', exact: true })).toHaveCount(0);
 
@@ -272,7 +266,7 @@ test.describe('Feed tracking failure settlement', () => {
     await mockFeedTrackingBridge(page, 'restore-failure');
     const dialog = await openTrackingAction(page);
 
-    await dialog.getByRole('button', { name: 'Mettre en suivi' }).click();
+    await dialog.getByRole('button', { name: 'Suivre' }).click();
     await expect(page.getByText('Statut: Sélectionnée', { exact: true })).toBeVisible();
     await expect(dialog.getByText('Sélectionnée', { exact: true })).toBeVisible();
 

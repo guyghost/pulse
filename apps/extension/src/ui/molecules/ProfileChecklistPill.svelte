@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Profile checklist pill — compact, never blocking.
-   * Shows profile completion % and lets the user jump to profile settings.
+   * Shows profile progress and lets the user jump to profile settings.
    * Purely presentational: receives completion + callbacks; any "dismissed"
    * persistence is the parent's responsibility (the host owns the flag).
    */
@@ -19,12 +19,12 @@
     onDismiss: () => void;
   } = $props();
 
-  const pct = $derived(Math.max(0, Math.min(100, Math.round(completion))));
-  const label = $derived(pct >= 100 ? 'Profil complet' : `Profil à ${pct}%`);
+  const progress = $derived(Math.max(0, Math.min(100, Math.round(completion))));
+  const label = $derived(progress >= 100 ? 'Profil complet' : 'Profil à compléter');
   const steps = $derived<{ icon: IconName; filled: boolean; label: string }[]>([
-    { icon: 'check', filled: pct > 0, label: 'Identité' },
-    { icon: 'star', filled: pct >= 40, label: 'Compétences' },
-    { icon: 'briefcase', filled: pct >= 70, label: 'Expériences' },
+    { icon: 'check', filled: progress > 0, label: 'Identité' },
+    { icon: 'star', filled: progress >= 40, label: 'Compétences' },
+    { icon: 'briefcase', filled: progress >= 70, label: 'Expériences' },
   ]);
 </script>
 
@@ -36,23 +36,23 @@
     type="button"
     onclick={onOpenProfile}
     class="flex items-center gap-2 rounded-full py-0.5 pl-1 pr-2 transition-colors hover:bg-subtle-gray focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blueprint-blue"
-    aria-label="Compléter mon profil"
+    aria-label={progress >= 100 ? 'Voir mon profil' : 'Compléter mon profil'}
   >
     <span
-      class="relative flex h-7 w-7 items-center justify-center rounded-full {pct >= 100
-        ? 'bg-accent-green/15 text-accent-green'
+      class="relative flex h-7 w-7 items-center justify-center rounded-full {progress >= 100
+        ? 'bg-accent-green/15 text-[var(--color-grade-a-ink)]'
         : 'bg-blueprint-blue/10 text-blueprint-blue-on-tint'}"
     >
-      {#if pct >= 100}
+      {#if progress >= 100}
         <Icon name="check" class="h-4 w-4" />
       {:else}
-        <span class="text-[10px] font-bold">{pct}</span>
+        <Icon name="user" size={16} />
       {/if}
     </span>
-    <span class="text-xs font-medium text-text-primary">{label}</span>
+    <span class="text-panel-min font-medium text-text-primary">{label}</span>
   </button>
 
-  <div class="hidden items-center gap-1.5 sm:flex">
+  <div class="flex items-center gap-1">
     {#each steps as s (s.label)}
       <span
         class="flex h-5 w-5 items-center justify-center rounded-full transition-colors {s.filled

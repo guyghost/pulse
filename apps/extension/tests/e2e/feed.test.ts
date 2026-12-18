@@ -7,7 +7,10 @@ import {
   favoriteButton,
   favoritesToggle,
   hideButton,
-  expandMission,
+  openMissionDetails,
+  openMissionMenu,
+  hideMission,
+  favoriteMission,
   injectMissions,
   missionCards,
   openMissionButton,
@@ -50,7 +53,7 @@ async function mockUserWithProfileAndSlowPartialScan(page: Page) {
   await page.goto(SIDE_PANEL);
   await expect(feedSearchInput(page)).toBeVisible();
   await expect(missionCards(page)).toHaveCount(10);
-  await expect(page.getByText('Collecte...', { exact: true })).toBeHidden();
+  await expect(page.getByText('Scan en cours…', { exact: true })).toBeHidden();
   await page.evaluate(() => {
     const runtime = chrome.runtime;
     const original = runtime.sendMessage.bind(runtime);
@@ -167,14 +170,10 @@ test.describe('Feed', () => {
 
     await expectMissionCount(page, 5);
 
-    // Search
     await feedSearchInput(page).fill('React');
-    await page.waitForTimeout(500);
-
-    // Results should update - verify search input contains the search term
+    await expect(missionCards(page)).toHaveCount(2);
+    await expect(missionCards(page).filter({ hasText: 'React' })).toHaveCount(2);
     await expect(feedSearchInput(page)).toHaveValue('React');
-
-    await expect(page.getByText(/React/).first()).toBeVisible();
   });
 
   test('search with no result stays a filtered state and can be cleared', async ({ page }) => {
@@ -211,43 +210,47 @@ test.describe('Feed', () => {
     });
   });
 
-  test('new missions show unseen indicator (blue left border)', async ({ page }) => {
+  test('shows seven full rows between the toolbar and the keyboard strip at 420 × 800', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 420, height: 800 });
     await mockUserWithProfile(page);
     await page.goto(SIDE_PANEL);
-
-    await expect(feedSearchInput(page)).toBeVisible({ timeout: 10000 });
-
-    await injectMissions(page, 5);
-    await expectMissionCount(page, 5);
-
-    // Cards should be visible — the IntersectionObserver marks them as seen
-    const firstCard = missionCards(page).first();
-    await expect(firstCard).toBeVisible();
-
-    // New cards should have a visual indicator (border-l-4 class for left border)
-    // Initially, cards may have a blue left border indicating "unseen"
-    const hasBorderIndicator = await firstCard.evaluate((el) => {
-      const classes = el.className;
-      // Check for left border utility classes or custom unseen class
-      return (
-        classes.includes('border-l-') ||
-        classes.includes('unseen') ||
-        classes.includes('new') ||
-        el.getAttribute('data-seen') === 'false'
-      );
-    });
-
-    // Card should exist and have some visual state indicator
-    expect(typeof hasBorderIndicator).toBe('boolean');
-
-    // After appearing in viewport, the card transitions to "seen" state
-    await page.waitForTimeout(500);
-
-    // Verify the card is still visible after marking as seen
-    await expect(firstCard).toBeVisible();
+    await expect(missionCards(page)).toHaveCount(10);
+    await expect(missionCards(page).first().getByText('Nouveau')).toBeVisible();
+    await expect(page.getByRole('navigation').getByRole('button')).toHaveCount(6);
+    const strip = page.getByTestId('feed-keyboard-strip');
+    await expect(strip).toHaveCSS('height', '34px');
+    await expect(strip).toContainText('naviguer');
+    await expect(page.getByTestId('feed-toolbar').getByRole('textbox')).toHaveCSS('height', '36px');
+    const bottom = (await strip.boundingBox())!.y;
+    const seventh = (await missionCards(page).nth(6).boundingBox())!;
+    expect(seventh.height).toBe(77);
+    expect(seventh.y + seventh.height).toBeLessThanOrEqual(bottom);
   });
 
-  test('action buttons are visible on mission cards', async ({ page }) => {
+  test('arrow keys move focus and Enter opens the focused mission immediately', async ({
+    page,
+  }) => {
+    await mockUserWithProfile(page);
+    await page.goto(SIDE_PANEL);
+    const first = missionCards(page).first().getByRole('button');
+    const second = missionCards(page).nth(1).getByRole('button');
+    await first.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(second).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(first).toBeFocused();
+    const title = await missionCards(page).first().getAttribute('aria-label');
+    await page.keyboard.press('Enter');
+    await expect(
+      page
+        .getByRole('dialog', { name: 'Investigation mission' })
+        .getByRole('heading', { name: title!, exact: true })
+    ).toBeVisible();
+  });
+
+  test('actions and link copy are available in the detail sheet', async ({ page }) => {
     await mockUserWithProfile(page);
     await page.goto(SIDE_PANEL);
 
@@ -260,14 +263,16 @@ test.describe('Feed', () => {
     const firstCard = missionCards(page).first();
     await expect(firstCard).toBeVisible();
 
-    // Verify all action buttons exist and are enabled (interactive).
-    // Favorite stays on the collapsed row; the other actions live inside
-    // the quiet disclosure and require expanding the card first.
-    const starBtn = favoriteButton(firstCard);
-    await expandMission(firstCard);
-    const hideBtn = hideButton(firstCard);
-    const copyBtn = copyLinkButton(firstCard);
-    const openBtn = openMissionButton(firstCard);
+    const dialog = await openMissionDetails(firstCard);
+    const starBtn = favoriteButton(dialog);
+    const copyBtn = copyLinkButton(dialog);
+    const openBtn = openMissionButton(dialog);
+    await page
+      .context()
+      .grantPermissions(['clipboard-write'], { origin: new URL(page.url()).origin });
+    await copyBtn.click();
+    await expect(dialog.getByText('Lien copié')).toBeVisible();
+    const hideBtn = hideButton(await openMissionMenu(dialog));
 
     await expect(starBtn).toBeVisible();
     await expect(hideBtn).toBeVisible();
@@ -291,7 +296,7 @@ test.describe('Feed', () => {
 
     await expectMissionCount(page, 5);
 
-    const firstCard = missionCards(page).first();
+    const firstCard = await openMissionDetails(missionCards(page).first());
     const starBtn = favoriteButton(firstCard);
     await expect(starBtn).toBeVisible();
 
@@ -314,11 +319,7 @@ test.describe('Feed', () => {
 
     await expectMissionCount(page, 5);
 
-    // Hide the first mission (actions live behind the card disclosure)
-    const firstCard = missionCards(page).first();
-    await expandMission(firstCard);
-    const hideBtn = hideButton(firstCard);
-    await hideBtn.click();
+    await hideMission(missionCards(page).first());
 
     // Mission count should decrease
     await expectMissionCount(page, 4, 2000);
@@ -337,10 +338,7 @@ test.describe('Feed', () => {
 
     await expectMissionCount(page, 5);
 
-    // Favorite the first mission
-    const firstCard = missionCards(page).first();
-    await favoriteButton(firstCard).click();
-    await expect(unfavoriteButton(firstCard)).toBeVisible({ timeout: 1000 });
+    await favoriteMission(missionCards(page).first());
 
     // Opens the operational dashboard, then clicks the favorites filter
     await toggleFavoritesFilter(page, true);
@@ -360,8 +358,6 @@ test.describe('Feed', () => {
     await expect(feedSearchInput(page)).toBeVisible({ timeout: 10000 });
     await expect(missionCards(page)).toHaveCount(10, { timeout: 5000 });
 
-    // Loaded feed → compact hero exposes no scan control; the `r` shortcut
-    // (or any retry CTA) is the manual trigger.
     await triggerScan(page);
 
     await page.waitForFunction(
@@ -379,20 +375,14 @@ test.describe('Feed', () => {
     const arrivalStack = page.getByTestId('mission-arrival-stack');
     await expect(arrivalStack).not.toBeVisible();
     await expect(page.getByText('Partial Scan Action Test')).not.toBeVisible();
-    await expect(page.getByText('Collecte...')).toBeVisible();
+    await expect(page.getByText('Scan en cours…')).toBeVisible();
 
     const partialCard = missionCards(page).filter({ hasText: 'Partial Scan Action Test' });
     await expect(partialCard).toBeVisible({ timeout: 10000 });
     await expect(missionCards(page)).toHaveCount(1);
     await expect(arrivalStack).not.toBeVisible();
 
-    await expandMission(partialCard);
-    const investigateButton = partialCard.getByRole('button', { name: 'Analyser' });
-    await expect(investigateButton).toBeEnabled();
-    await investigateButton.click();
-
-    const investigation = page.getByRole('dialog', { name: 'Investigation mission' });
-    await expect(investigation).toBeVisible();
+    const investigation = await openMissionDetails(partialCard);
     await expect(investigation).toContainText('Partial Scan Action Test');
   });
 
@@ -412,22 +402,22 @@ test.describe('Feed', () => {
     const cards = missionCards(page);
     const initialCount = await cards.count();
     const firstCard = cards.first();
-    const firstTitle = await firstCard.locator('h3').textContent();
+    const firstTitle = await firstCard.getAttribute('aria-label');
     await firstCard.scrollIntoViewIfNeeded();
 
-    await expect(firstCard.getByText('Vu', { exact: true })).toBeVisible({ timeout: 3000 });
+    await expect(firstCard.getByText('Nouveau')).toBeHidden({ timeout: 4000 });
 
     await expect(cards).toHaveCount(initialCount);
-    await expect(cards.first().locator('h3')).toHaveText(firstTitle ?? '');
+    await expect(cards.first()).toHaveAttribute('aria-label', firstTitle!);
   });
 
-  test('filter dock and operational dashboard controls are visible', async ({ page }) => {
+  test('top toolbar and operational dashboard controls are visible', async ({ page }) => {
     await mockUserWithProfile(page);
     await page.goto(SIDE_PANEL);
 
     await expect(feedSearchInput(page)).toBeVisible({ timeout: 10000 });
 
-    // Filter dock trigger
+    // Top toolbar trigger
     await expect(page.getByRole('button', { name: 'Afficher les filtres' })).toBeVisible();
     // Favorites toggle lives in the operational-details dashboard
     await openOperationalDetails(page);
@@ -457,13 +447,15 @@ test.describe('Feed', () => {
     // Test aria-expanded on filter toggle
     const filterToggle = page.getByRole('button', { name: 'Afficher les filtres' });
     await expect(filterToggle).toHaveAttribute('aria-expanded', 'false');
-    await expect(filterToggle).toHaveAttribute('aria-controls', 'filter-panel');
+    await expect(filterToggle).not.toHaveAttribute('aria-controls');
 
     await filterToggle.click();
-    await expect(page.getByRole('button', { name: 'Masquer les filtres' })).toHaveAttribute(
-      'aria-expanded',
-      'true'
-    );
+    const expandedToggle = page.getByRole('button', {
+      name: 'Masquer les filtres',
+      includeHidden: true,
+    });
+    await expect(expandedToggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(expandedToggle).toHaveAttribute('aria-controls', 'filter-panel');
     // Filter panel uses role="dialog" (bottom sheet) titled "Filtrer les missions"
     const filterPanel = page.getByRole('dialog', { name: 'Filtrer les missions' });
     await expect(filterPanel).toBeVisible();

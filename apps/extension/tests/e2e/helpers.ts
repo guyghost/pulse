@@ -86,15 +86,10 @@ export function hiddenMissionsToggle(page: Page): Locator {
   return page.getByRole('button', { name: /Voir les ignorées|Masquer les ignorées/ });
 }
 
-/**
- * Hero scan control. Only rendered when the feed is EMPTY (heroCompact is
- * derived from totalMissions > 0 — with missions present there is no visible
- * scan control; manual scans go through the `r` shortcut, see triggerScan).
- */
 export function scanButton(page: Page): Locator {
-  return page.getByRole('button', {
-    name: /^(Lancer le scan des missions|Réessayer le scan des missions|Stopper le scan en cours|Scan indisponible hors ligne)$/,
-  });
+  return page
+    .getByTestId('feed-toolbar')
+    .getByRole('button', { name: /^(Actualiser|Stopper le scan en cours)$/ });
 }
 
 /** Opens the operational-details dashboard and waits for its filters. */
@@ -106,42 +101,44 @@ export async function openOperationalDetails(page: Page): Promise<void> {
   await expect(favoritesToggle(page)).toBeVisible({ timeout: 5000 });
 }
 
-export function favoriteButton(card: Locator): Locator {
-  return card.getByRole('button', { name: 'Ajouter la mission aux favoris' });
+export async function openMissionDetails(row: Locator): Promise<Locator> {
+  const title = await row.getAttribute('aria-label');
+  await row.getByRole('button').click();
+  const dialog = row.page().getByRole('dialog', { name: 'Investigation mission' });
+  await expect(dialog.getByRole('heading', { name: title!, exact: true })).toBeVisible();
+  return dialog;
 }
 
-export function unfavoriteButton(card: Locator): Locator {
-  return card.getByRole('button', { name: 'Retirer la mission des favoris' });
+export async function closeMissionDetails(dialog: Locator) {
+  await dialog.getByRole('button', { name: "Fermer l'investigation" }).click();
+  await expect(dialog).toHaveCount(0);
 }
 
-export function hideButton(card: Locator): Locator {
-  return card.getByRole('button', { name: 'Masquer la mission' });
+export async function openMissionMenu(dialog: Locator) {
+  await dialog.getByRole('button', { name: "Plus d'actions" }).click();
+  const menu = dialog.getByRole('menu', { name: 'Actions secondaires' });
+  await expect(menu).toBeVisible();
+  return menu;
 }
 
-export function missionDetailsToggle(card: Locator): Locator {
-  return card.getByRole('button', { name: /les détails de la mission/ });
+export function favoriteButton(dialog: Locator): Locator {
+  return dialog.getByRole('button', { name: 'Ajouter aux favoris' });
 }
 
-/**
- * Opens the card disclosure to expose detailed actions
- * (copier, ouvrir, investiguer). Les actions de triage (masquer,
- * compare, favorite) are visible in the collapsed state via the bottom bar.
- */
-export async function expandMission(card: Locator) {
-  const toggle = missionDetailsToggle(card);
-  await expect(toggle).toBeVisible();
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  }
+export function unfavoriteButton(dialog: Locator): Locator {
+  return dialog.getByRole('button', { name: 'Retirer des favoris' });
 }
 
-export function copyLinkButton(card: Locator): Locator {
-  return card.getByRole('button', { name: 'Copier le lien de la mission' });
+export function hideButton(menu: Locator): Locator {
+  return menu.getByRole('menuitemcheckbox', { name: 'Masquer' });
 }
 
-export function openMissionButton(card: Locator): Locator {
-  return card.getByRole('button', { name: 'Ouvrir la mission sur la plateforme source' });
+export function copyLinkButton(dialog: Locator): Locator {
+  return dialog.getByRole('button', { name: 'Copier le lien' });
+}
+
+export function openMissionButton(dialog: Locator): Locator {
+  return dialog.getByRole('button', { name: 'Ouvrir la mission', exact: true });
 }
 
 export async function clearFeedSearch(page: Page) {
@@ -581,36 +578,11 @@ export async function waitForScanComplete(page: Page, timeout = 10000) {
   await expect(page.getByText(/mission|Aucune mission/)).toBeVisible({ timeout });
 }
 
-/**
- * Lance un scan manuel. Prefers any visible scan-start control (empty-feed
- * hero, overview "Scanner" CTA, feed error retry); falls back to the `r`
- * keyboard shortcut, which is the ONLY manual affordance once missions are
- * loaded. The shortcut registers from a mount $effect — retry it a few times
- * (see src/models/keyboard-shortcuts-help.model.md, OPEN delivery).
- */
-const SCAN_START_BUTTON_NAMES = [
-  'Lancer le scan des missions',
-  'Réessayer le scan des missions',
-  'Scanner',
-  'Relancer le scan',
-  'Réessayer',
-] as const;
-
 export async function triggerScan(page: Page) {
-  const busy = page.getByText('Collecte...', { exact: true });
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (await busy.isVisible().catch(() => false)) {
-      return;
-    }
-    for (const name of SCAN_START_BUTTON_NAMES) {
-      const button = page.getByRole('button', { name, exact: true }).first();
-      if (await button.isVisible().catch(() => false)) {
-        await button.click();
-        return;
-      }
-    }
-    await page.keyboard.press('r');
-    await page.waitForTimeout(300);
+  const button = scanButton(page);
+  await expect(button).toBeVisible();
+  if ((await button.getAttribute('aria-label')) === 'Actualiser') {
+    await button.click();
   }
 }
 
@@ -628,46 +600,24 @@ export async function getFirstMissionCard(page: Page): Promise<Locator> {
 /**
  * Marque une mission comme favorite
  */
-export async function favoriteMission(card: Locator) {
-  const previousFavoritesCount = await card
-    .page()
-    .getByRole('button', { name: 'Retirer la mission des favoris' })
-    .count();
-  const starBtn = favoriteButton(card);
-  await expect(starBtn).toBeVisible();
-  await starBtn.click();
-  // 5000ms — dev-mode favorite persistence re-renders the (possibly filtered) list
-  // asynchronously and can exceed 1s under parallel-suite load; the 1000ms poll flaked
-  // ~1-in-3 full runs on the "favorite from search results" path. Aligns with the file's
-  // other polls (injectMissions, expectMissionCount, waitForMissions all use 5000ms).
-  await expect
-    .poll(
-      async () =>
-        card.page().getByRole('button', { name: 'Retirer la mission des favoris' }).count(),
-      { timeout: 5000 }
-    )
-    .toBeGreaterThan(previousFavoritesCount);
+export async function favoriteMission(row: Locator) {
+  const dialog = await openMissionDetails(row);
+  await favoriteButton(dialog).click();
+  await expect(unfavoriteButton(dialog)).toHaveAttribute('aria-pressed', 'true');
+  await closeMissionDetails(dialog);
 }
 
-/**
- * Retire une mission des favoris
- */
-export async function unfavoriteMission(card: Locator) {
-  const starBtn = unfavoriteButton(card);
-  await expect(starBtn).toBeVisible();
-  await starBtn.click();
-  // 5000ms — same dev-mode re-render timing as favoriteMission above.
-  await expect(favoriteButton(card)).toBeVisible({ timeout: 5000 });
+export async function unfavoriteMission(row: Locator) {
+  const dialog = await openMissionDetails(row);
+  await unfavoriteButton(dialog).click();
+  await expect(favoriteButton(dialog)).toHaveAttribute('aria-pressed', 'false');
+  await closeMissionDetails(dialog);
 }
 
-/**
- * Masque une mission
- */
-export async function hideMission(card: Locator) {
-  await expandMission(card);
-  const hideBtn = hideButton(card);
-  await expect(hideBtn).toBeVisible();
-  await hideBtn.click();
+export async function hideMission(row: Locator) {
+  const dialog = await openMissionDetails(row);
+  await hideButton(await openMissionMenu(dialog)).click();
+  await closeMissionDetails(dialog);
 }
 
 /**
@@ -827,43 +777,16 @@ export async function waitForLoadingComplete(page: Page, timeout = 5000) {
   await expect(loader).not.toBeVisible({ timeout });
 }
 
-/**
- * Gets the mission count displayed in the header
- */
+/** The logical count includes rows not mounted by the batch renderer yet. */
 export async function getDisplayedMissionCount(page: Page): Promise<number> {
-  const labels = await page.locator('[aria-label]').evaluateAll((elements) =>
-    elements
-      .map((el) => el.getAttribute('aria-label'))
-      // "N missions visibles" / "1 mission visible" — the compact hero
-      // renders both singular and plural forms.
-      .filter((label): label is string => /missions? visibles?$/.test(label ?? ''))
-  );
-  const label = labels[0] ?? null;
-  if (!label) {
-    return 0;
+  const count = await feedRegion(page).getAttribute('data-mission-count');
+  if (count === null) {
+    throw new Error('Missing data-mission-count on the mission feed');
   }
-  const match = label.match(/(\d+)/);
-  return match ? parseInt(match[1], 10) : 0;
+  return Number(count);
 }
 
-export async function getMissionTotalCount(page: Page): Promise<number> {
-  const summaries = await page
-    .locator('p')
-    .evaluateAll((elements) =>
-      elements
-        .map((element) => element.textContent?.trim() ?? '')
-        .filter((text) => /^\d+\/\d+ missions? tri/.test(text))
-    );
-  const summary = summaries[0] ?? '';
-  const match = summary.match(/^\d+\/(\d+)/);
-  if (match) {
-    return parseInt(match[1], 10);
-  }
-  // Some feed states (e.g. after an offline/restore cycle) don't display
-  // the "N/N missions triées" line — fall back to the compact hero
-  // aria-label "N missions visibles".
-  return getDisplayedMissionCount(page);
-}
+export const getMissionTotalCount = getDisplayedMissionCount;
 
 /**
  * Asserts the filtered mission total displays exactly `count`.

@@ -1,6 +1,16 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { dismissFeedTour, missionCards, openSettingsSection } from './helpers';
+import {
+  dismissFeedTour,
+  missionCards,
+  openSettingsSection,
+  openOperationalDetails,
+  openMissionDetails,
+  closeMissionDetails,
+} from './helpers';
+// The fixed clock and the datetime-local follow-up must use the same zone.
+test.use({ timezoneId: 'UTC' });
+
 async function seed(page: Page) {
   await page.evaluate(async () => {
     const result = await chrome.runtime.sendMessage({ type: 'GET_FEED_MISSIONS' });
@@ -37,10 +47,12 @@ test('follow-ups advance with the clock and refresh both sources without losing 
   await expect(input).toHaveValue('2026-11-02T09:45');
   await nav.getByRole('button', { name: 'Missions', exact: true }).click();
   await expect(page.locator('#application-next-action')).toHaveValue('2026-11-02T09:45');
-  const card = missionCards(page).filter({ hasText: 'Mission cycle de vie' });
-  await card.getByRole('button', { name: /Afficher les détails de la mission/ }).click();
+  const card = await openMissionDetails(
+    missionCards(page).filter({ hasText: 'Mission cycle de vie' })
+  );
   await card.getByRole('button', { name: 'Ouvrir pour postuler', exact: true }).click();
   await expect(card.getByText('Sélectionnée', { exact: true })).toBeVisible();
+  await closeMissionDetails(card);
   await expect(page.locator('#application-next-action')).toHaveValue('2026-11-02T09:45');
   await page.evaluate(async () => {
     const missions = JSON.parse(localStorage.getItem('__missionpulse_dev_missions')!);
@@ -58,11 +70,12 @@ test('follow-ups advance with the clock and refresh both sources without losing 
     );
     await chrome.runtime.sendMessage({ type: 'MISSIONS_UPDATED' });
   });
-  const newCard = missionCards(page).filter({ hasText: 'Nouvelle mission synchronisée' });
-  await expect(newCard).toBeVisible();
-  await newCard.getByRole('button', { name: /Afficher les détails de la mission/ }).click();
+  const newCard = await openMissionDetails(
+    missionCards(page).filter({ hasText: 'Nouvelle mission synchronisée' })
+  );
   await newCard.getByRole('button', { name: 'Ouvrir pour postuler', exact: true }).click();
   await expect(newCard.getByText('Sélectionnée', { exact: true })).toBeVisible();
+  await closeMissionDetails(newCard);
   await nav.getByRole('button', { name: 'Suivi', exact: true }).click();
   await expect(input).toHaveValue('2026-11-02T09:45');
   await expect(
@@ -133,6 +146,7 @@ for (const width of [320, 400]) {
   }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
     await dismissFeedTour(page);
+    await openOperationalDetails(page);
     const banner = page.getByTestId('operational-story-inline').first();
     await expect(banner).toBeVisible();
     const title = banner.locator('p').first();
