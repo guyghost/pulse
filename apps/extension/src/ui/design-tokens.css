@@ -169,3 +169,12 @@ textarea:focus:not(:focus-visible),
   --color-panel-line: var(--color-disabled-gray);
   --color-panel-warn: var(--color-status-orange-text);
 }
+
+.dark .feed-page {
+  --color-panel-blue-text: var(--color-blueprint-blue-on-tint);
+  --color-panel-ink-secondary: var(--color-text-secondary);
+  --color-panel-line: #44403c;
+  --color-panel-warn: #fdba74;
+  --color-panel-warn-bg: #2a1f17;
+  --color-panel-warn-border: #5a3a22;
+}

@@ -17,7 +17,7 @@ test.describe('Onboarding', () => {
 
     // Welcome → connecting (Step 1/5): "Continuer" stays blocked without a source.
     await expect(
-      page.getByRole('heading', { name: 'Toutes vos missions freelance' })
+      page.getByRole('heading', { name: 'Toutes tes missions freelance' })
     ).toBeVisible();
     await page.getByRole('button', { name: 'Commencer', exact: true }).click();
 
@@ -60,7 +60,7 @@ test.describe('Onboarding', () => {
 
     await expectFeedReady(page);
     await expect(
-      page.getByRole('heading', { name: 'Toutes vos missions freelance' })
+      page.getByRole('heading', { name: 'Toutes tes missions freelance' })
     ).not.toBeVisible();
 
     await page.reload();

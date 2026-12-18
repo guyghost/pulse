@@ -88,6 +88,8 @@ test.describe('Scan Lifecycle', () => {
   });
 
   test('empty state shows when dev panel sets empty', async ({ page }) => {
+    // Let the initial scan finish before replacing its results.
+    await waitForMissions(page, 1);
     await setFeedState(page, 'empty');
 
     await expectFeedEmptyState(page, 5000);

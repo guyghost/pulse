@@ -19,11 +19,11 @@
     {
       icon: 'briefcase',
       title: 'Centralisé',
-      detail: 'Vos sources freelance, un seul feed.',
+      detail: 'Tes sources freelance, un seul feed.',
     },
     {
       icon: 'star',
-      title: 'Scoré',
+      title: 'Noté',
       detail: 'Les missions à traiter en premier.',
     },
     {
@@ -39,12 +39,12 @@
     <p class="eyebrow text-blueprint-blue/80">MissionPulse</p>
 
     <h1 class="mt-4 text-[28px] font-semibold leading-[1.1] tracking-tight text-text-primary">
-      Toutes vos missions freelance,<br />centralisées et scorées.
+      Toutes tes missions freelance, <br />centralisées et notées.
     </h1>
 
     <p class="mt-4 text-body-lg leading-relaxed text-text-secondary">
-      Connectez vos plateformes existantes. Pulse récupère, déduplique et classe les missions pour
-      ne rien rater de ce qui compte.
+      Reste connecté à tes plateformes habituelles. MissionPulse récupère et classe les missions
+      pour que tu repères vite celles qui te correspondent.
     </p>
 
     <ul class="mt-8 space-y-3">

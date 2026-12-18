@@ -1,6 +1,7 @@
 import { test, expect } from '../fixtures';
 import {
   SIDE_PANEL,
+  allMissionsToggle,
   mockNoProfile,
   clickContinue,
   connectFirstSource,
@@ -290,7 +291,9 @@ test.describe('Accessibility', () => {
     await page.getByRole('button', { name: 'inject', exact: true }).click();
     await page.keyboard.press('Control+Shift+D');
 
-    // Attendre les missions
+    // The demo catalogue contains three tracked dossiers.
+    await expectMissionCount(page, 7, 3000);
+    await allMissionsToggle(page).click();
     await expectMissionCount(page, 10, 3000);
 
     // Check the main text colors

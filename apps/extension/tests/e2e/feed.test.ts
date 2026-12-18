@@ -28,6 +28,7 @@ import {
  */
 async function mockUserWithProfile(page: Page) {
   await page.addInitScript(() => {
+    localStorage.setItem('__missionpulse_dev_trackings', '[]');
     localStorage.setItem('__missionpulse_dev_onboarding_completed', 'true');
     localStorage.setItem('__missionpulse_dev_first_scan_done', 'true');
     localStorage.setItem(
@@ -151,7 +152,7 @@ test.describe('Feed', () => {
           return (
             (await feedRegion(page).getByTestId('feed-list-empty').count()) > 0 ||
             (await feedRegion(page)
-              .getByText(/Aucune mission|Lancez un premier scan|Aucune donnée/)
+              .getByText(/Aucune mission|Lance ton premier scan|Tu as tout examiné/)
               .isVisible())
           );
         },
@@ -186,10 +187,10 @@ test.describe('Feed', () => {
     await feedSearchInput(page).fill('zzzz-introuvable');
 
     await expect(
-      page.getByRole('heading', { name: 'Aucune mission pour « zzzz-introuvable »' }).first()
+      page.getByRole('heading', { name: 'Aucune mission à examiner' }).first()
     ).toBeVisible({ timeout: 3000 });
     await expect(
-      page.getByRole('heading', { name: /Lancez un premier scan|profil actuel/ })
+      page.getByRole('heading', { name: /Lance ton premier scan|Aucune mission trouvée/ })
     ).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Effacer la recherche' }).first().click();
@@ -326,8 +327,8 @@ test.describe('Feed', () => {
     // Mission count should decrease
     await expectMissionCount(page, 4, 2000);
 
-    // "Voir les ignorées (N)" link should appear
-    await expect(page.getByRole('button', { name: /Voir les ignorées/ })).toBeVisible();
+    // "Voir les écartées (N)" link should appear
+    await expect(page.getByRole('button', { name: /Voir les écartées/ })).toBeVisible();
   });
 
   test('favorites toggle filters to favorites only', async ({ page }) => {

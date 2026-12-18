@@ -34,13 +34,15 @@
     buildScanSummary,
     type ScanSummary as ScanSummaryData,
   } from '$lib/core/scan/scan-summary';
-  import { buildFeedStory, resolveFeedEmptySurface } from '$lib/core/feed/build-feed-story';
+  import { buildFeedStory } from '$lib/core/feed/build-feed-story';
   import MissionInvestigationDrawer from '../organisms/MissionInvestigationDrawer.svelte';
+  import { EMPTY_STATE_CONTENT, resolveSourceBanner } from '$lib/core/panel';
+  import FeedSegments from '../molecules/FeedSegments.svelte';
+  import FeedSkeleton from '../molecules/FeedSkeleton.svelte';
   import FeedToolbar from '../molecules/FeedToolbar.svelte';
   import LastScanInfo from '../molecules/LastScanInfo.svelte';
   import { Icon } from '@pulse/ui';
   import type { Mission, MissionSource } from '$lib/core/types/mission';
-  import { getMissionScore as getCanonicalMissionScore } from '$lib/core/scoring/mission-grade';
   import type { FeedTourStep } from '../molecules/FeedTourOverlay.svelte';
   import OperationalStoryCard from '../molecules/OperationalStoryCard.svelte';
   import FeedFilterSheet from '../organisms/FeedFilterSheet.svelte';
@@ -56,15 +58,12 @@
   import { getConnectorsMeta, openExternalUrl } from '$lib/shell/facades/feed-data.facade';
   import { deriveHealthStatus } from '$lib/core/health/derive-health-status';
   import { getLastTransitionTime } from '$lib/core/tracking';
-  import { DEFAULT_CONNECTED_ALERT_PREFERENCES } from '$lib/core/types/alert-preferences';
-  import type { ConnectedAlertPreferences } from '$lib/core/types/alert-preferences';
   import { getAlertPreferences } from '$lib/shell/facades/alert-preferences.facade';
   import { showToast, showToastAction } from '$lib/shell/notifications/toast-service';
   import { subscribeMessages } from '$lib/shell/messaging/bridge';
   import { getScanSignalStats } from '$lib/shell/storage/scan-signal-stats';
   import type { DedupStats } from '$lib/core/connectors/source-health-signals';
   import CatchUpBriefingBanner from '../molecules/CatchUpBriefingBanner.svelte';
-  import { computeCatchUpBriefing } from '$lib/core/feed/catch-up-briefing';
   import { getLastVisitAt, touchLastVisitAt } from '$lib/shell/storage/catch-up-visit';
   import { createPitchCopyController } from '$lib/state/pitch-copy.svelte';
   import { generateQuickPitch } from '$lib/core/pitch/quick-pitch';
@@ -84,9 +83,12 @@
   // ============================================================
   // Initialization
   // ============================================================
+  type TrackingStore = ReturnType<typeof import('$lib/state/tracking.svelte').createTrackingStore>;
+  let tracking = $state<TrackingStore | null>(null);
   const feed = createFeedStore();
+  feed.load();
   const controller = createFeedController(feed);
-  const page = createFeedPageState(feed, controller);
+  const page = createFeedPageState(feed, controller, () => tracking);
   const reviewQueue = createReviewQueueState();
   const scanRuns = createScanRunsStore({
     getLiveStatuses: () => controller.connectorStatuses,
@@ -117,8 +119,6 @@
     }
   });
 
-  type TrackingStore = ReturnType<typeof import('$lib/state/tracking.svelte').createTrackingStore>;
-  let tracking = $state<TrackingStore | null>(null);
   const trackingPendingMissionIds = new SvelteSet<string>();
   let trackingLoadPromise: Promise<TrackingStore> | null = null;
   let trackingBootstrapStarted = false;
@@ -321,12 +321,12 @@
   let missionScrollTop = $state(0);
   let feedScrollContainer = $state<HTMLDivElement | null>(null);
   let missionFeedSection = $state<HTMLDivElement | null>(null);
-  let alertPreferences = $state<ConnectedAlertPreferences>(DEFAULT_CONNECTED_ALERT_PREFERENCES);
-  let showAlertOnly = $state(false);
   let showComparison = $state(false);
   let showAdvancedControls = $state(false);
   let investigationMission = $state<(typeof page.displayMissions)[number] | null>(null);
   let filterTrigger = $state<HTMLButtonElement | null>(null);
+  // During its outro the sheet still owns focus, even after showFilters turns false.
+  let filterSheet = $state<ReturnType<typeof FeedFilterSheet>>();
   let filterSheetWasOpen = false;
   let scrollStopTimeout: ReturnType<typeof setTimeout> | null = null;
 
@@ -337,8 +337,8 @@
   });
 
   $effect(() => {
-    const isOpen = page.showFilters;
-    if (!isOpen && filterSheetWasOpen && active) {
+    const isOpen = Boolean(filterSheet);
+    if (!isOpen && filterSheetWasOpen && active && !pendingEmptyFocus) {
       void tick().then(() => filterTrigger?.focus());
     }
     filterSheetWasOpen = isOpen;
@@ -386,7 +386,7 @@
   });
 
   $effect(() => {
-    if (brokenConnectors.length > 0) {
+    if (sourceBanner) {
       loadConnectorAlertBar();
     }
   });
@@ -438,6 +438,10 @@
         connectorId: snapshot.connectorId,
         connectorName: names.get(snapshot.connectorId) ?? snapshot.connectorId,
         isEnabled: enabled.has(snapshot.connectorId),
+        error:
+          controller.connectorStatuses.get(snapshot.connectorId)?.error ??
+          controller.persistedStatuses.find((item) => item.connectorId === snapshot.connectorId)
+            ?.error,
       }));
   });
 
@@ -469,49 +473,12 @@
       : { name: 'Free-Work', url: 'https://www.free-work.com' };
   });
 
-  function getMissionScore(mission: Mission): number {
-    return getCanonicalMissionScore(mission) ?? 0;
-  }
-
-  function missionMatchesAlert(
-    mission: (typeof page.displayMissions)[number],
-    preferences: ConnectedAlertPreferences
-  ): boolean {
-    if (!preferences.enabled) {
-      return false;
-    }
-
-    if (getMissionScore(mission) < preferences.scoreThreshold) {
-      return false;
-    }
-
-    if (preferences.minDailyRate > 0 && (mission.tjm ?? 0) < preferences.minDailyRate) {
-      return false;
-    }
-
-    const stacks = new Set(
-      preferences.requiredStacks.map((stack) => stack.toLowerCase().trim()).filter(Boolean)
-    );
-
-    if (stacks.size > 0 && !mission.stack.some((stack) => stacks.has(stack.toLowerCase()))) {
-      return false;
-    }
-
-    return true;
-  }
-
-  const alertMissions = $derived(
-    page.displayMissions.filter((mission) => missionMatchesAlert(mission, alertPreferences))
-  );
-
   // ── Catch-up briefing (DAO #209) ───────────────────────────────────
   // Daily ritual on panel reopen: a discreet banner resuming missions that
   // arrived since the last active session, with a one-click wave filter.
   // lastVisitAt lives in chrome.storage.local (throttled to 30 min).
-  let lastVisitAt = $state<Date | null>(null);
   let lastVisitHydrated = $state(false);
   let baselinePersisted = $state(false);
-  let waveActive = $state(false);
 
   $effect(() => {
     if (lastVisitHydrated) {
@@ -519,45 +486,31 @@
     }
     lastVisitHydrated = true;
     void getLastVisitAt().then((value) => {
-      lastVisitAt = value;
+      page.lastVisitAt = value;
       if (!value) {
         void touchLastVisitAt(new Date());
       }
     });
   });
 
-  const missionsBeforeWave = $derived(showAlertOnly ? alertMissions : page.displayMissions);
-  const briefing = $derived(computeCatchUpBriefing(missionsBeforeWave, lastVisitAt, new Date()));
-  const briefingWaveIds = $derived(new Set(briefing?.waveMissionIds ?? []));
-  const localFiltersActive = $derived(showAlertOnly || waveActive);
-
-  $effect(() => {
-    if (waveActive && briefingWaveIds.size === 0) {
-      waveActive = false;
-    }
-  });
-
   // Advance the baseline once per session once a briefing is actually shown,
   // so the next reopen computes its delta against this session.
   $effect(() => {
-    if (!showAdvancedControls || !briefing || baselinePersisted) {
+    if (!showAdvancedControls || !page.briefing || baselinePersisted) {
       return;
     }
     baselinePersisted = true;
     void touchLastVisitAt(new Date());
   });
 
-  const visibleFeedMissions = $derived(
-    waveActive
-      ? missionsBeforeWave.filter((mission) => briefingWaveIds.has(mission.id))
-      : missionsBeforeWave
-  );
+  const visibleFeedMissions = $derived(page.segmentMissions);
   let toolbar: { clearSearch: () => void };
   let focusOrigin = $state.raw<Element | null>(null);
   let missionList = $state<{ revealActive: (focus: boolean) => void }>();
   const selection = createFeedSelection({
     missions: () => visibleFeedMissions,
-    trackingLoaded: () => tracking?.state === 'loaded',
+    segment: () => page.segment,
+    trackingLoaded: () => page.trackingLoaded,
     tracking: (id) => tracking?.getTrackingForMission(id),
     hidden: (id) => id in page.hidden,
     searchActive: () => Boolean(page.searchInputRef?.value ?? page.searchQuery),
@@ -581,10 +534,81 @@
 
   const visibleFeedMissionCount = $derived(visibleFeedMissions.length);
   const hasVisibleFeedMissions = $derived(visibleFeedMissionCount > 0);
-  const feedIsColdLoading = $derived(page.isLoading && !hasVisibleFeedMissions);
-  const feedChromeBusy = $derived(controller.isScanning || feedIsColdLoading);
+  const alertMatchCount = $derived(page.alertMatchCount);
+  const feedStory = $derived(
+    buildFeedStory({
+      error: page.error,
+      isOffline: page.isOffline,
+      brokenConnectorCount: page.dashboardSummary.visibleCount ? brokenConnectors.length : 0,
+      firstBrokenConnectorName: brokenConnectors[0]?.connectorName ?? null,
+      newCount: page.dashboardSummary.newCount,
+      highScoreCount: alertMatchCount,
+      visibleCount: page.dashboardSummary.visibleCount,
+      alertEnabled: page.alertPreferences.enabled,
+      alertScoreThreshold: page.alertPreferences.scoreThreshold,
+      hasCompletedScan: controller.lastScanAt !== null,
+      filterActive: page.filterActive,
+      totalMissionCount: page.totalMissions,
+      searchQuery: page.searchQuery,
+      enabledConnectorCount,
+      sessionReadyCount,
+      reconnectPlatformName: reconnectTarget.name,
+    })
+  );
 
-  // A dismissal can empty the feed before the scan has mounted its empty heading.
+  const surface = $derived(page.resolveSurface(feedStory.primaryActionId));
+  const surfaceKind = $derived(surface.kind);
+  const feedIsColdLoading = $derived(surfaceKind === 'loading');
+  const feedChromeBusy = $derived(controller.isScanning || feedIsColdLoading);
+  const emptyContent = $derived(
+    surfaceKind === 'list' || surfaceKind === 'loading' || surfaceKind === 'operationalStory'
+      ? null
+      : EMPTY_STATE_CONTENT[surfaceKind]
+  );
+  const sourceBanner = $derived(
+    resolveSourceBanner(
+      surface,
+      brokenConnectors.map((item) => item.connectorId)
+    )
+  );
+  const storyShownInHero = $derived(
+    !feedIsColdLoading &&
+      page.dashboardSummary.visibleCount > 0 &&
+      feedStory.primaryActionId !== 'recheck-sources' &&
+      (feedStory.severity === 'critical' ||
+        feedStory.severity === 'incident' ||
+        (showAdvancedControls && feedStory.primaryActionId === 'scroll-feed'))
+  );
+
+  // Defer focus until any filter sheet or investigation drawer has closed.
+  // A segment change keeps focus on the tab, a refresh keeps the user's focus.
+  let previousList: { segment: string; catalogue: Mission[] } | null = null;
+  let pendingEmptyFocus = $state(false);
+  $effect.pre(() => {
+    const kind = surfaceKind;
+    const catalogue = feed.missions;
+    const segment = page.segment;
+    pendingEmptyFocus = Boolean(
+      previousList?.segment === segment &&
+      previousList.catalogue === catalogue &&
+      emptyContent !== null &&
+      active &&
+      document.activeElement !== page.searchInputRef
+    );
+    previousList = kind === 'list' ? { segment, catalogue } : null;
+  });
+
+  $effect(() => {
+    if (!pendingEmptyFocus || filterSheet || investigationMission || page.showShortcutsHelp) {
+      return;
+    }
+    pendingEmptyFocus = false;
+    if (active && document.activeElement !== page.searchInputRef) {
+      void tick().then(() => missionList?.revealActive(true));
+    }
+  });
+
+  // Restore the list cursor only if focus has not moved elsewhere in the meantime.
   $effect(() => {
     if (
       !focusOrigin ||
@@ -599,6 +623,7 @@
     const current = document.activeElement;
     if (
       active &&
+      surface.kind === 'list' &&
       (current === focusOrigin ||
         current === document.body ||
         current?.closest('[role="dialog"], [data-modal-document-fallback]'))
@@ -625,70 +650,6 @@
     page.comparisonMissionIds.length > 0 && !arrivalDrawerExpanded
   );
   let comparisonHeight = $state(0);
-  const missionFeedResetKey = $derived(
-    `${page.missionListResetKey}::alert:${showAlertOnly ? 'alert' : 'all'}::wave:${
-      waveActive ? 'on' : 'off'
-    }`
-  );
-  // ── Feed story projection ────────────────────────────────────────────
-  // Keep incidents visible. Routine triage suggestions live in operational details. See
-  // src/models/feed-story.model.md.
-  const alertMatchCount = $derived.by(() => {
-    if (!alertPreferences.enabled) {
-      return 0;
-    }
-    return alertMissions.length;
-  });
-
-  const feedStory = $derived(
-    buildFeedStory({
-      error: page.error,
-      isOffline: page.isOffline,
-      brokenConnectorCount: brokenConnectors.length,
-      firstBrokenConnectorName: brokenConnectors[0]?.connectorName ?? null,
-      newCount: page.dashboardSummary.newCount,
-      highScoreCount: alertMatchCount,
-      visibleCount: page.dashboardSummary.visibleCount,
-      alertEnabled: alertPreferences.enabled,
-      alertScoreThreshold: alertPreferences.scoreThreshold,
-      hasCompletedScan: controller.lastScanAt !== null,
-      filterActive: page.filterActive,
-      totalMissionCount: page.totalMissions,
-      searchQuery: page.searchQuery,
-      enabledConnectorCount,
-      sessionReadyCount,
-      reconnectPlatformName: reconnectTarget.name,
-    })
-  );
-
-  const storyShownInHero = $derived(
-    page.dashboardSummary.visibleCount > 0 &&
-      (feedStory.severity === 'critical' ||
-        feedStory.severity === 'incident' ||
-        (showAdvancedControls && feedStory.primaryActionId === 'scroll-feed'))
-  );
-  // With no cached rows, keep the per-connector recovery actions available.
-  const connectorAlertOwnsEmpty = $derived(
-    feedStory.primaryActionId === 'recheck-sources' &&
-      !storyShownInHero &&
-      Boolean(ConnectorAlertBar)
-  );
-  const feedEmptySurface = $derived(
-    resolveFeedEmptySurface({
-      listCount: visibleFeedMissionCount,
-      isLoading: feedIsColdLoading,
-      storyVisibleCount: page.dashboardSummary.visibleCount,
-      storyRenderedInHero: storyShownInHero || connectorAlertOwnsEmpty,
-    })
-  );
-  const storyCoversConnectors = $derived(
-    feedStory.primaryActionId === 'recheck-sources' && storyShownInHero
-  );
-
-  // ── Scan completion delight ──────────────────────────────────────────
-  // Quiet, confident terminal summary shown the moment a scan finishes.
-  // Pure projection of scan-lifecycle terminal facts — introduces no state
-  // transition. Model: src/models/scan-completion-delight.model.md.
   let scanSummary = $state<ScanSummaryData | null>(null);
   let scanSummaryVisible = $state(false);
   let scanSummaryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -747,7 +708,7 @@
       newCount: page.dashboardSummary.newCount,
       highScoreCount: alertMatchCount,
       brokenConnectorCount: brokenConnectors.length,
-      alertScoreThreshold: alertPreferences.scoreThreshold,
+      alertScoreThreshold: page.alertPreferences.scoreThreshold,
     });
     scanSummaryVisible = true;
     if (scanSummaryTimer) {
@@ -786,7 +747,7 @@
             page.toggleNewOnly();
           }
         } else if (feedStory.statusLabel === 'Priorités prêtes' && alertMatchCount > 0) {
-          showAlertOnly = true;
+          page.showAlertOnly = true;
         }
         if (hasVisibleFeedMissions) {
           void scrollToMissionFeed();
@@ -819,13 +780,7 @@
     }
   }
 
-  function clearLocalFilters(): void {
-    waveActive = false;
-    showAlertOnly = false;
-  }
-
   function handleClearMissionFilters(): void {
-    clearLocalFilters();
     page.clearAllFilters();
   }
 
@@ -1071,7 +1026,7 @@
     // if the user dismissed the banner, don't re-surface the pill (and vice
     // versa). Persisted via the existing flag so it survives reloads.
     checklistPillDismissed = bannerDismissed;
-    alertPreferences = storedAlertPreferences;
+    page.alertPreferences = storedAlertPreferences;
   })().catch(() => {});
 
   // First-run tip: surface the keyboard cheatsheet once.
@@ -1175,7 +1130,19 @@
     }
   });
 
+  let sourceDetails = $state<HTMLElement>();
+  let showSourceHealth = $state(false);
+
+  async function openSourceHealth() {
+    showAdvancedControls = true;
+    showSourceHealth = true;
+    await tick();
+    sourceDetails?.focus({ preventScroll: true });
+    sourceDetails?.scrollIntoView({ block: 'start' });
+  }
+
   function toggleOperationalDetails(): void {
+    showSourceHealth = false;
     if (page.showFilters) {
       page.dismissFilterSheet('button');
     }
@@ -1192,14 +1159,18 @@
       <h1 id="mission-feed-title" class="text-[20px] leading-[26px] font-semibold tracking-tight">
         Missions
       </h1>
-      <LastScanInfo lastScanAt={controller.lastScanAt} isScanning={controller.isScanning} />
+      <LastScanInfo
+        lastScanAt={emptyContent?.showsLastScanHeader === false ? null : controller.lastScanAt}
+        isScanning={feedChromeBusy}
+      />
     </div>
+    <FeedSegments segment={page.segment} count={page.toReviewCount} onChange={page.setSegment} />
     <FeedToolbar
       bind:this={toolbar}
       searchQuery={page.searchQuery}
       bind:searchInputRef={page.searchInputRef}
       bind:filterTrigger
-      activeFilterCount={page.activeFilterCount + Number(showAlertOnly) + Number(waveActive)}
+      activeFilterCount={page.panelFilterCount}
       showFilters={page.showFilters}
       {showAdvancedControls}
       scanEnabled={page.feedPresentation.actionEnabled}
@@ -1213,7 +1184,7 @@
   <div
     bind:this={feedScrollContainer}
     data-testid="feed-scroll-container"
-    class="relative min-h-0 flex-1 overflow-y-auto"
+    class="relative flex min-h-0 flex-1 flex-col overflow-y-auto"
     use:pullToRefresh={{ onRefresh: () => handleMissionFeedScanAction(), threshold: 60 }}
     onscroll={handleMissionScroll}
   >
@@ -1233,15 +1204,16 @@
         />
       </div>
     {/if}
-    {#if brokenConnectors.length > 0 && !storyCoversConnectors && ConnectorAlertBar}
+    {#if sourceBanner && ConnectorAlertBar}
       <ConnectorAlertBar
         {brokenConnectors}
+        onShowSources={openSourceHealth}
         onRecheck={(connectorId) => controller.recheckConnector(connectorId)}
         onEnableAndScan={(connectorId) => controller.recheckConnector(connectorId, true)}
       />
     {/if}
 
-    {#if showAdvancedControls}
+    {#if showAdvancedControls && !feedIsColdLoading}
       <section class="space-y-3 px-4 py-3" aria-label="Détails opérationnels">
         <SessionTriageGauge progress={triageProgress} />
         <ScanProgress
@@ -1264,12 +1236,12 @@
           />
         {/if}
 
-        {#if !feedIsColdLoading}
+        <div bind:this={sourceDetails} tabindex="-1">
           {#if SourceHealthPanel}
             <SourceHealthPanel
               sources={controller.sourceStatuses as SourceStatus[]}
               isChecking={controller.isCheckingSources}
-              compact={true}
+              compact={!showSourceHealth}
               scanResultCounts={page.sourceMissionCounts}
               activeSourceFilter={page.selectedSource}
               enabledConnectors={controller.enabledConnectorIds}
@@ -1284,32 +1256,32 @@
               onReconnect={handleOpenExternalUrl}
             />
           {/if}
-          {#if SourceHealthSignalsCard}
-            <SourceHealthSignalsCard
-              healthRecords={controller.parserHealthRecords}
-              persistedStatuses={controller.persistedStatuses}
-              missions={page.missions}
-              dedupStats={scanSignalStats}
+        </div>
+        {#if SourceHealthSignalsCard}
+          <SourceHealthSignalsCard
+            healthRecords={controller.parserHealthRecords}
+            persistedStatuses={controller.persistedStatuses}
+            missions={page.missions}
+            dedupStats={scanSignalStats}
+          />
+        {/if}
+        {#if page.totalMissions > 0}
+          {#if FeedActionDashboard}
+            <FeedActionDashboard
+              summary={page.dashboardSummary}
+              insightSummary={page.insightSummary}
+              scoreDistribution={page.scoreDistribution}
+              selectedScoreBucket={page.selectedScoreBucket}
+              showNewOnly={page.showNewOnly}
+              brokenConnectorCount={brokenConnectors.length}
+              onToggleNewOnly={page.toggleNewOnly}
+              onToggleFavorites={page.toggleFavoritesFilter}
+              onSetScoreBucket={page.setSelectedScoreBucket}
             />
           {/if}
-          {#if page.totalMissions > 0}
-            {#if FeedActionDashboard}
-              <FeedActionDashboard
-                summary={page.dashboardSummary}
-                insightSummary={page.insightSummary}
-                scoreDistribution={page.scoreDistribution}
-                selectedScoreBucket={page.selectedScoreBucket}
-                showNewOnly={page.showNewOnly}
-                brokenConnectorCount={brokenConnectors.length}
-                onToggleNewOnly={page.toggleNewOnly}
-                onToggleFavorites={page.toggleFavoritesFilter}
-                onSetScoreBucket={page.setSelectedScoreBucket}
-              />
-            {/if}
-          {/if}
-          {#if TimeToReviewCard}
-            <TimeToReviewCard />
-          {/if}
+        {/if}
+        {#if TimeToReviewCard}
+          <TimeToReviewCard />
         {/if}
 
         {#if ReviewQueuePanel}
@@ -1402,10 +1374,12 @@
     <div
       bind:this={missionFeedSection}
       data-testid="mission-feed"
-      class="focus:outline-none {page.arrivalStackVisible ? 'pb-28' : ''}"
+      id="feed-results"
+      role="tabpanel"
+      class="flex flex-1 flex-col focus:outline-none {page.arrivalStackVisible ? 'pb-28' : ''}"
       data-mission-count={visibleFeedMissionCount}
       tabindex="-1"
-      aria-labelledby="mission-feed-title"
+      aria-labelledby={`feed-tab-${page.segment}`}
     >
       {#if focusActive}
         <div
@@ -1443,17 +1417,17 @@
           </button>
         </div>
       {/if}
-      {#if briefing && hasVisibleFeedMissions && (showAdvancedControls || waveActive)}
+      {#if page.briefing && hasVisibleFeedMissions && (showAdvancedControls || page.waveActive)}
         <CatchUpBriefingBanner
-          {briefing}
-          {waveActive}
-          onShowWave={() => (waveActive = true)}
-          onExitWave={() => (waveActive = false)}
+          briefing={page.briefing}
+          waveActive={page.waveActive}
+          onShowWave={() => (page.waveActive = true)}
+          onExitWave={() => (page.waveActive = false)}
         />
       {/if}
       <div
-        class="rounded-xl transition-all duration-200 {activeTourStep?.id === 'expand' ||
-        activeTourStep?.id === 'seen'
+        class="relative flex flex-1 flex-col rounded-xl transition-all duration-200 {activeTourStep?.id ===
+          'expand' || activeTourStep?.id === 'seen'
           ? 'ring-2 ring-blueprint-blue/40 ring-offset-2 ring-offset-page-canvas'
           : ''}"
       >
@@ -1464,56 +1438,52 @@
             followPending={selection.state.activeId !== null &&
               trackingPendingMissionIds.has(selection.state.activeId)}
             missions={visibleFeedMissions}
-            isLoading={feedIsColdLoading}
+            {surface}
+            story={feedStory}
             error={page.error}
             seenIds={page.seenIds}
             sortBy={page.sortBy}
-            resetKey={missionFeedResetKey}
-            filterActive={page.filterActive || localFiltersActive}
-            searchQuery={page.searchQuery}
+            resetKey={page.missionListResetKey}
             stableQueueActive={page.stableQueueActive}
             onMissionReadSignal={page.handleMissionReadSignal}
             userProfile={page.profile}
             triageProgress={showAdvancedControls ? triageProgress : null}
             onReviewAll={handleClearMissionFilters}
-            onRetry={handleMissionFeedScanAction}
-            onStartScan={handleMissionFeedScanAction}
-            onClearFilters={handleClearMissionFilters}
-            emptyStory={feedEmptySurface === 'list-story' ? feedStory : null}
-            suppressEmptyState={feedEmptySurface === 'hero'}
-            onEmptyPrimaryAction={handleFeedStoryPrimaryAction}
+            onStartScan={() => {
+              if (!controller.isScanning) {
+                handleMissionFeedScanAction();
+              }
+            }}
+            onProfile={() => (onNavigateToProfile ?? onNavigateToOnboarding)?.()}
+            onFilters={() => page.setShowFilters(true)}
+            onShowAll={() => page.setSegment('all')}
+            onStoryAction={handleFeedStoryPrimaryAction}
           />
         {:else}
-          <div class="flex flex-col gap-3" aria-busy="true">
-            {#each Array(3) as _, i (i)}
-              <div class="section-card rounded-xl p-4">
-                <div class="h-4 w-2/3 rounded bg-subtle-gray"></div>
-                <div class="mt-3 h-3 w-1/2 rounded bg-subtle-gray"></div>
-                <div class="mt-4 flex gap-2">
-                  <div class="h-6 w-16 rounded-full bg-subtle-gray"></div>
-                  <div class="h-6 w-20 rounded-full bg-subtle-gray"></div>
-                  <div class="h-6 w-14 rounded-full bg-subtle-gray"></div>
-                </div>
-              </div>
-            {/each}
+          <FeedSkeleton />
+        {/if}
+        {#if tracking?.state === 'error'}
+          <div
+            class="absolute inset-x-4 top-4 rounded-xl border border-border-control bg-surface-white p-4 text-body"
+          >
+            <p role="status">{tracking.error?.message ?? 'Suivi indisponible'}</p>
+            <button
+              type="button"
+              class="mt-2 min-h-9 font-semibold text-blueprint-blue-on-tint"
+              onclick={retryTrackingLoad}
+            >
+              Réessayer le suivi
+            </button>
           </div>
         {/if}
       </div>
-      {#if showAlertOnly}
-        <button
-          class="mt-3 w-full rounded-xl border border-blueprint-blue/20 bg-blueprint-blue/6 py-2.5 text-panel-min font-medium text-blueprint-blue-on-tint transition-all duration-200 hover:bg-blueprint-blue/10"
-          onclick={() => (showAlertOnly = false)}
-        >
-          Afficher toutes les missions
-        </button>
-      {/if}
-      {#if page.hiddenCount > 0 && !page.showFavoritesOnly}
+      {#if !feedIsColdLoading && page.hiddenCount > 0 && !page.showFavoritesOnly}
         <button
           class="mt-3 w-full rounded-xl border border-border-light bg-surface-white py-2.5 text-panel-min text-text-secondary transition-all duration-200 hover:border-disabled-gray hover:bg-subtle-gray hover:text-text-primary"
           onclick={page.toggleHiddenFilter}
           aria-pressed={page.showHidden}
         >
-          {page.showHidden ? 'Masquer les ignorées' : `Voir les ignorées (${page.hiddenCount})`}
+          {page.showHidden ? 'Masquer les écartées' : 'Voir les écartées'}
           <span class="sr-only">Raccourci clavier : h.</span>
         </button>
       {/if}
@@ -1522,8 +1492,9 @@
 
   {#if page.showFilters && page.filterSheetDraft}
     <FeedFilterSheet
+      bind:this={filterSheet}
       draft={page.filterSheetDraft}
-      visibleCount={localFiltersActive ? visibleFeedMissionCount : page.filterSheetPreviewCount}
+      visibleCount={page.filterSheetPreviewCount}
       sources={filterSourceOptions}
       tjmTarget={page.profileTjmMin}
       sortBy={page.sortBy}
@@ -1531,17 +1502,20 @@
         page.sortBy = value;
       }}
       favoritesOnly={page.showFavoritesOnly}
+      alertsOnly={page.showAlertOnly}
+      onToggleAlerts={page.alertPreferences.enabled || page.showAlertOnly
+        ? () => (page.showAlertOnly = !page.showAlertOnly)
+        : undefined}
+      waveOnly={page.waveActive}
+      onToggleWave={page.briefing || page.waveActive
+        ? () => (page.waveActive = !page.waveActive)
+        : undefined}
       onToggleFavorites={page.toggleFavoritesFilter}
       savedViews={page.savedViews}
       onSaveView={page.saveCurrentView}
       onApplyView={page.applySavedView}
       onDeleteView={page.deleteSavedView}
-      onEdit={(event) => {
-        if (event.type === 'RESET_FILTERS') {
-          clearLocalFilters();
-        }
-        page.editFilterSheet(event);
-      }}
+      onEdit={page.editFilterSheet}
       onDismiss={page.dismissFilterSheet}
     />
   {/if}

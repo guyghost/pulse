@@ -76,14 +76,14 @@ export function favoritesToggle(page: Page): Locator {
   return page.getByTitle('Filtrer les favoris');
 }
 
-/** Alert-only mode exit button (rendered when the alert filter hides missions). */
+/** All missions in the current filter scope, including tracked dossiers. */
 export function allMissionsToggle(page: Page): Locator {
-  return page.getByRole('button', { name: 'Afficher toutes les missions' });
+  return page.getByRole('tab', { name: 'Toutes', exact: true });
 }
 
 /** Hidden-missions toggle — renamed by the filter-dock redesign. */
 export function hiddenMissionsToggle(page: Page): Locator {
-  return page.getByRole('button', { name: /Voir les ignorées|Masquer les ignorées/ });
+  return page.getByRole('button', { name: /Voir les écartées|Masquer les écartées/ });
 }
 
 export function scanButton(page: Page): Locator {
@@ -199,7 +199,7 @@ export async function expectFeedEmptyState(page: Page, timeout = 5000) {
   }
   await expect(
     feedRegion(page).getByText(
-      /Aucune mission|Lancez un premier scan|Aucune donnée|Aucune source|Aucune session|Aucune correspondance/
+      /Aucune mission|Lance ton premier scan|Tu as tout examiné|Aucune source|Aucune session|Aucune correspondance/
     )
   ).toBeVisible({ timeout });
 }
@@ -259,6 +259,9 @@ export async function injectMissions(page: Page, count: number) {
   await devPanel(page).getByRole('button', { name: 'inject', exact: true }).dispatchEvent('click');
   await closeDevPanel(page);
 
+  // The volume fixture may reuse the ids of the default tracked dossiers.
+  await allMissionsToggle(page).click();
+
   // Two dev-mode timing hazards can mask the injected set:
   //  1. The feed wires its `dev:missions` listener in a Svelte $effect that may not be attached
   //     yet when the DevPanel click dispatches the event.
@@ -314,7 +317,7 @@ export async function mockNoProfile(page: Page) {
 
 /** Welcome heading of the outcome-led onboarding screen. */
 export function onboardingWelcomeHeading(page: Page): Locator {
-  return page.getByRole('heading', { name: 'Toutes vos missions freelance' });
+  return page.getByRole('heading', { name: 'Toutes tes missions freelance' });
 }
 
 /**

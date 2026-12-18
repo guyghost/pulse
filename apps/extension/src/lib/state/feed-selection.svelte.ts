@@ -8,6 +8,7 @@ import {
   reducePanelSelection,
   type FocusZone,
   type MissionDisposition,
+  type PanelSegment,
   type PanelSelectionEvent,
   type WhyControl,
 } from '$lib/core/panel';
@@ -16,6 +17,7 @@ import type { MissionTracking } from '$lib/core/types/tracking';
 
 interface SelectionOptions {
   missions: () => readonly Mission[];
+  segment: () => PanelSegment;
   trackingLoaded: () => boolean;
   tracking: (id: string) => MissionTracking | undefined;
   hidden: (id: string) => boolean;
@@ -42,7 +44,7 @@ function focusZone(): FocusZone {
 
 export function createFeedSelection(options: SelectionOptions) {
   const visibleIds = $derived(idsOf(options.missions()));
-  let state = $state.raw(initialPanelSelection([], 'all'));
+  let state = $state.raw(initialPanelSelection([], options.segment()));
   let previousIds: readonly string[] = [];
 
   // Only the active mission can receive a follow/dismiss effect.
@@ -107,7 +109,14 @@ export function createFeedSelection(options: SelectionOptions) {
 
   $effect.pre(() => {
     const ids = visibleIds;
-    untrack(() => dispatch({ type: 'LIST_CHANGED', previousIds }));
+    const segment = options.segment();
+    untrack(() => {
+      if (state.segment !== segment) {
+        dispatch({ type: 'SEGMENT_CHANGE', segment });
+      } else {
+        dispatch({ type: 'LIST_CHANGED', previousIds });
+      }
+    });
     previousIds = ids;
   });
 

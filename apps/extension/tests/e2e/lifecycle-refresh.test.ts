@@ -47,6 +47,9 @@ test('follow-ups advance with the clock and refresh both sources without losing 
   await expect(input).toHaveValue('2026-11-02T09:45');
   await nav.getByRole('button', { name: 'Missions', exact: true }).click();
   await expect(page.locator('#application-next-action')).toHaveValue('2026-11-02T09:45');
+  // A scheduled next action makes this a tracked dossier even before selection.
+  await expect(page.getByRole('heading', { name: 'Tu as tout examiné' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Toutes' }).click();
   const card = await openMissionDetails(
     missionCards(page).filter({ hasText: 'Mission cycle de vie' })
   );

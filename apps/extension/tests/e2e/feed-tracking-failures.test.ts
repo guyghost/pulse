@@ -133,7 +133,7 @@ async function mockFeedTrackingBridge(
           }
           if (message.type === 'GET_TRACKINGS') {
             trackingRequests.push(message.type);
-            if (failureScenario === 'load-failure') {
+            if (failureScenario === 'load-failure' && trackingRequests.length === 1) {
               return trackingFailure('load', 'Impossible de charger le suivi des candidatures.');
             }
             return {
@@ -204,25 +204,29 @@ test.describe('Feed tracking failure settlement', () => {
     const pageErrors: string[] = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
     await mockFeedTrackingBridge(page, 'load-failure');
-    const dialog = await openTrackingAction(page);
-
+    await page.goto(SIDE_PANEL);
+    await expect(page.getByTestId('feed-skeleton')).toBeVisible();
     await expect(
-      dialog
-        .locator('p[role="status"]')
+      page
+        .getByRole('status')
         .filter({ hasText: 'Impossible de charger le suivi des candidatures.' })
+        .first()
     ).toBeVisible();
-    await expect(dialog.getByText('Suivi indisponible', { exact: true })).toBeVisible();
-    await expect(dialog.getByText('Non suivie', { exact: true })).toHaveCount(0);
+    await expect(missionCards(page)).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'À examiner', exact: true })).toBeVisible();
     const requestsBeforeRetry = await readBrowserFailures(page).then(
       ({ requests }) => requests.filter((type) => type === 'GET_TRACKINGS').length
     );
-    await dialog.getByRole('button', { name: 'Réessayer le suivi' }).click();
+    await page.getByRole('button', { name: 'Réessayer le suivi' }).click();
     await expect
       .poll(async () => {
         const failures = await readBrowserFailures(page);
         return failures.requests.filter((type) => type === 'GET_TRACKINGS').length;
       })
       .toBe(requestsBeforeRetry + 1);
+    await expect(page.getByRole('tab', { name: 'À examiner · 1' })).toBeVisible();
+    await expect(missionCards(page)).toHaveCount(1);
+    await expect(page.getByTestId('feed-skeleton')).toHaveCount(0);
 
     const browserFailures = await readBrowserFailures(page);
     expect(browserFailures.requests).not.toContain('UPDATE_TRACKING');

@@ -180,6 +180,8 @@ test('updates the already mounted Feed after a status change and undo in Applica
     await expect(dialog.getByText(status, { exact: true })).toBeVisible();
     await closeMissionDetails(dialog);
   }
+  await expect(page.getByRole('heading', { name: 'Tu as tout examiné' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Toutes' }).click();
   await expectTrackingStatus('Sélectionnée');
   await nav.getByRole('button', { name: 'Suivi', exact: true }).click();
   await page.getByRole('button', { name: 'Préparée', exact: true }).click();

@@ -2,6 +2,7 @@ import { test as baseTest, expect } from '@playwright/test';
 import { test as feedTest } from '../fixtures';
 import {
   SIDE_PANEL,
+  allMissionsToggle,
   mockNoProfile,
   completeOnboarding,
   waitForMissions,
@@ -25,7 +26,7 @@ baseTest.describe('Full User Journey', () => {
     await mockNoProfile(page);
     await page.goto(SIDE_PANEL);
 
-    await expect(page.getByRole('heading', { name: 'Toutes vos missions freelance' })).toBeVisible({
+    await expect(page.getByRole('heading', { name: 'Toutes tes missions freelance' })).toBeVisible({
       timeout: 5000,
     });
 
@@ -62,7 +63,7 @@ baseTest.describe('Full User Journey', () => {
     await hideMission(cardToHide);
 
     await expectMissionCount(page, 4, 2000);
-    await expect(page.getByRole('button', { name: /Voir les ignorées/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Voir les écartées/ })).toBeVisible();
 
     await showHiddenMissions(page);
     await expectMissionCount(page, 5, 2000);
@@ -91,7 +92,11 @@ baseTest.describe('Full User Journey', () => {
 
       await page.reload();
       await expectFeedReady(page);
-
+      await expect(page.getByRole('tab', { name: 'À examiner · 7' })).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+      await allMissionsToggle(page).click();
       await expectMissionCount(page, 10, 5000);
       await toggleFavoritesFilter(page, true);
       await expectMissionCount(page, 3, 5000);
@@ -142,7 +147,7 @@ baseTest.describe('Full User Journey', () => {
       }
 
       await expectMissionCount(page, 5, 2000);
-      await expect(page.getByRole('button', { name: /Voir les ignorées/ })).toBeVisible();
+      await expect(page.getByRole('button', { name: /Voir les écartées/ })).toBeVisible();
 
       await showHiddenMissions(page);
       await expectMissionCount(page, 8, 2000);

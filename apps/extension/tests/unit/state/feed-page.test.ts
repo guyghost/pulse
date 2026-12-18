@@ -272,6 +272,122 @@ describe('feed page state', () => {
     feedDataMock.subscribeToNotificationClicked.mockReturnValue(() => {});
   });
 
+  it('waits for tracking before showing any row or review count, even with cached missions', () => {
+    const feed = createFeedStore();
+    feed.setMissions([makeMission()]);
+    const page = createFeedPageState(feed, makeController(), () => null);
+    expect(page.segment).toBe('toReview');
+    expect(page.trackingLoaded).toBe(false);
+    expect(page.segmentMissions).toEqual([]);
+    expect(page.toReviewCount).toBeNull();
+    expect(page.resolveSurface('scroll-feed')).toEqual({ kind: 'loading' });
+  });
+
+  it('counts only pending reviews after search, excluding tracked and scheduled dossiers', () => {
+    const feed = createFeedStore();
+    feed.setMissions(
+      ['fresh', 'planned', 'archived', 'other'].map((id) =>
+        makeMission({ id, title: id === 'other' ? 'Svelte' : 'React' })
+      )
+    );
+    const page = createFeedPageState(feed, makeController(), () => ({
+      state: 'loaded',
+      getTrackingForMission: (id) => ({
+        currentStatus: id === 'archived' ? 'archived' : 'detected',
+        nextActionAt: id === 'planned' ? '2026-12-24T00:00:00Z' : null,
+      }),
+    }));
+    expect(page.trackingLoaded).toBe(true);
+    expect(page.toReviewCount).toBe(2);
+    feed.search('React');
+    expect(page.toReviewCount).toBe(1);
+    expect(page.segmentMissions.map(({ id }) => id)).toEqual(['fresh']);
+    page.setSegment('all');
+    expect(page.segmentMissions).toHaveLength(3);
+    expect(page.toReviewCount).toBe(1);
+    feed.load();
+    expect(page.resolveSurface('scroll-feed').kind).toBe('list');
+    expect(page.toReviewCount).toBe(1);
+  });
+
+  it('switches to Toutes when the h shortcut enables dismissed missions', () => {
+    const feed = createFeedStore();
+    feed.setMissions([makeMission()]);
+    const page = createFeedPageState(feed, makeController(), () => ({
+      state: 'loaded',
+      getTrackingForMission: () => undefined,
+    }));
+    page.handleHide('mission-1');
+    expect(page.segmentMissions).toEqual([]);
+    page.toggleHiddenFilter();
+    expect(page.showHidden).toBe(true);
+    expect(page.segment).toBe('all');
+    expect(page.segmentMissions).toHaveLength(1);
+    expect(page.toReviewCount).toBe(0);
+    page.setSegment('toReview');
+    expect(page.segmentMissions).toEqual([]);
+    expect(page.resolveSurface('scroll-feed').kind).toBe('emptyAllReviewed');
+    page.dispose();
+  });
+
+  it('resolves cold load, first scan, blocking stories and a completed empty scan', () => {
+    const feed = createFeedStore();
+    const tracking = () => ({ state: 'loaded' as const, getTrackingForMission: () => undefined });
+    const page = createFeedPageState(feed, makeController(), tracking);
+    feed.load();
+    expect(page.toReviewCount).toBeNull();
+    expect(page.resolveSurface('start-scan').kind).toBe('loading');
+    feed.setMissions([]);
+    expect(page.toReviewCount).toBe(0);
+    expect(page.resolveSurface('start-scan').kind).toBe('emptyFirstScan');
+    for (const action of [
+      'enable-sources',
+      'open-platform',
+      'retry-scan',
+      'offline-noop',
+    ] as const) {
+      expect(page.resolveSurface(action).kind).toBe('operationalStory');
+    }
+    const scanned = createFeedPageState(feed, { ...makeController(), lastScanAt: 1000 }, tracking);
+    expect(scanned.resolveSurface('adjust-profile').kind).toBe('emptyAll');
+  });
+
+  it.each(['search', 'criteria', 'favorites', 'alerts', 'new', 'wave'])(
+    'classifies an empty %s scope as filtered even before the first scan',
+    (filter) => {
+      const feed = createFeedStore();
+      feed.setMissions([]);
+      const page = createFeedPageState(feed, makeController(), () => ({
+        state: 'loaded',
+        getTrackingForMission: () => undefined,
+      }));
+      switch (filter) {
+        case 'search':
+          feed.search('unmatched');
+          break;
+        case 'criteria':
+          page.setSelectedSource('hiway');
+          break;
+        case 'favorites':
+          page.toggleFavoritesFilter();
+          break;
+        case 'alerts':
+          page.showAlertOnly = true;
+          break;
+        case 'new':
+          page.toggleNewOnly();
+          break;
+        case 'wave':
+          page.waveActive = true;
+          break;
+      }
+      expect(page.resolveSurface('start-scan').kind).toBe('emptyFilters');
+      page.clearAllFilters();
+      expect(page.resolveSurface('start-scan').kind).toBe('emptyFirstScan');
+      page.dispose();
+    }
+  );
+
   it('confirme un favori seulement après son accusé de persistance', async () => {
     let confirmPersistence: (() => void) | null = null;
     feedDataMock.saveFavorites.mockImplementation(
@@ -294,6 +410,19 @@ describe('feed page state', () => {
     expect(page.favorites).toHaveProperty('mission-1');
   });
 
+  it('counts alerts and the wave once each alongside other panel filters', () => {
+    const page = createFeedPageState(createFeedStore(), makeController());
+    page.setSelectedSource('hiway');
+    page.showAlertOnly = true;
+    expect(page.panelFilterCount).toBe(2);
+    page.waveActive = true;
+    expect(page.panelFilterCount).toBe(3);
+    page.showAlertOnly = false;
+    expect(page.panelFilterCount).toBe(2);
+    page.clearAllFilters();
+    expect(page.panelFilterCount).toBe(0);
+  });
+
   it('counts source, favorites and preset filters independently', () => {
     const page = createFeedPageState(createFeedStore(), makeController());
     expect(page.activeFilterCount).toBe(0);
@@ -310,7 +439,10 @@ describe('feed page state', () => {
   it('treats favorites alone as an active filter and resets them without closing the sheet', () => {
     const feed = createFeedStore();
     feed.setMissions([makeMission({ id: 'other' })]);
-    const page = createFeedPageState(feed, makeController());
+    const page = createFeedPageState(feed, makeController(), () => ({
+      state: 'loaded',
+      getTrackingForMission: () => undefined,
+    }));
     page.setShowFilters(true);
     page.toggleFavoritesFilter();
     expect(page.activeFilterCount).toBe(1);

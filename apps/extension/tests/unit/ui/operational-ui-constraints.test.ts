@@ -105,11 +105,11 @@ describe('operational UI constraints', () => {
     const feedSource = readFileSync('src/ui/pages/FeedPage.svelte', 'utf8');
     const appSource = readFileSync('src/sidepanel/App.svelte', 'utf8');
 
-    expect(feedSource).toContain('class="relative min-h-0 flex-1 overflow-y-auto"');
+    expect(feedSource).toContain('class="relative flex min-h-0 flex-1 flex-col overflow-y-auto"');
     expect(feedSource).toContain('data-testid="feed-scroll-container"');
     expect(feedSource).toContain('data-testid="mission-feed"');
     expect(feedSource).toContain(
-      "class=\"focus:outline-none {page.arrivalStackVisible ? 'pb-28' : ''}\""
+      "class=\"flex flex-1 flex-col focus:outline-none {page.arrivalStackVisible ? 'pb-28' : ''}\""
     );
     expect(feedSource).not.toContain('class="flex-1 overflow-y-auto px-4 pb-5 pt-4"');
     expect(appSource).toContain(
@@ -210,7 +210,7 @@ describe('operational UI constraints', () => {
     expect(feedSource).toContain('<LastScanInfo');
     expect(feedSource).toContain('let showAdvancedControls = $state(false)');
     const toolbarIdx = feedSource.indexOf('<FeedToolbar');
-    const detailsIdx = feedSource.indexOf('{#if showAdvancedControls}');
+    const detailsIdx = feedSource.indexOf('{#if showAdvancedControls && !feedIsColdLoading}');
     const presetsIdx = feedSource.indexOf('aria-label="Presets métier du feed"');
     const feedIdx = feedSource.indexOf('data-testid="mission-feed"');
     expect(toolbarIdx).toBeGreaterThan(-1);
@@ -474,31 +474,23 @@ describe('operational UI constraints', () => {
     // Presets remain available in operational details.
     expect(source).toContain('aria-label="Presets métier du feed"');
     expect(source).toContain('page.applyDecisionPreset(preset.id)');
-    // The story strip only renders when the feed needs attention AND missions
-    // remain visible. Empty-feed stories are owned by the list (`emptyStory`).
     expect(source).toContain('{#if storyShownInHero}');
-    expect(source).toContain('resolveFeedEmptySurface');
-    expect(source).toContain("emptyStory={feedEmptySurface === 'list-story' ? feedStory : null}");
-    expect(source).toContain("suppressEmptyState={feedEmptySurface === 'hero'}");
+    expect(source).toContain('resolveSourceBanner(');
+    expect(source).toContain("feedStory.primaryActionId !== 'recheck-sources'");
     expect(source).not.toContain('feedActionQueue');
   });
 
-  it('keeps a single feed empty surface owned by buildFeedStory', () => {
-    const storySource = readFileSync('src/lib/core/feed/build-feed-story.ts', 'utf8');
-    const virtualFeedSource = readFileSync('src/ui/organisms/VirtualMissionFeed.svelte', 'utf8');
-    const feedSource = readFileSync('src/ui/pages/FeedPage.svelte', 'utf8');
-
-    expect(storySource).toContain('export function resolveFeedEmptySurface');
-    expect(storySource).toContain("title: 'Lancez un premier scan pour voir vos missions'");
-    expect(feedSource).toContain(
-      "emptyStory={feedEmptySurface === 'list-story' ? feedStory : null}"
-    );
-    expect(feedSource).toContain("suppressEmptyState={feedEmptySurface === 'hero'}");
-    expect(virtualFeedSource).toContain('emptyStory');
-    expect(virtualFeedSource).toContain('suppressEmptyState');
-    expect(virtualFeedSource).toContain('data-testid="feed-list-empty"');
-    // Generic never-scanned copy must not be hardcoded in the list organism.
-    expect(virtualFeedSource).not.toContain('Lancez un premier scan pour voir vos missions');
+  it('delegates empty surfaces to the panel model and preserves blocking stories', () => {
+    const virtualFeed = readFileSync('src/ui/organisms/VirtualMissionFeed.svelte', 'utf8');
+    const state = readFileSync('src/lib/state/feed-page.svelte.ts', 'utf8');
+    const empty = readFileSync('src/ui/molecules/PanelEmptyState.svelte', 'utf8');
+    expect(state).toContain('resolvePanelSurface(');
+    expect(virtualFeed).toContain("surface.kind === 'operationalStory'");
+    expect(virtualFeed).toContain('<OperationalEmptyState');
+    expect(virtualFeed).toContain('<PanelEmptyState');
+    expect(virtualFeed).not.toContain('0 mission');
+    expect(empty).toContain('EMPTY_STATE_CONTENT[kind]');
+    expect(empty).toContain('data-testid="feed-list-empty"');
   });
 
   it('keeps the compact feed story aligned and unclipped at side-panel width', () => {
@@ -614,7 +606,7 @@ describe('operational UI constraints', () => {
     expect(feedStateSource).toContain('Mission ajoutée aux favoris');
     expect(feedStateSource).toContain('Mission restaurée');
     expect(feedStateSource).toContain('Mission masquée');
-    expect(feedSource).toContain('Voir les ignorées');
+    expect(feedSource).toContain('Voir les écartées');
     expect(feedSource).toContain('Raccourci clavier : h.');
     expect(`${feedStateSource}\n${feedSource}`).not.toMatch(
       /retire|ajoutee|restauree|masquee|ignoree|sauvegardee/

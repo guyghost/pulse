@@ -1,5 +1,6 @@
 import { test, expect } from '../fixtures';
 import {
+  allMissionsToggle,
   expectMissionCount,
   favoriteMission,
   feedSearchInput,
@@ -104,7 +105,7 @@ test.describe('Offline Mode', { tag: '@slow' }, () => {
     const firstCard = missionCards(page).first();
     await hideMission(firstCard);
 
-    await expect(page.getByRole('button', { name: /Voir les ignorées/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Voir les écartées/ })).toBeVisible();
   });
 
   test('search works with cached missions while offline', async ({ page }) => {
@@ -198,6 +199,7 @@ test.describe('Offline Mode', { tag: '@slow' }, () => {
     await page.reload();
 
     await expect(page.getByText('Mode hors ligne — Données en cache')).toBeVisible();
+    await allMissionsToggle(page).click();
     await expectMissionCount(page, 5);
     await expect(missionTitles).toHaveText(titles, { useInnerText: true });
     // Let the last lazy Vite imports finish before the context disposes their responses.

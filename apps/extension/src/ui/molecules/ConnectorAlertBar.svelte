@@ -1,109 +1,62 @@
 <script lang="ts">
   import { Icon } from '@pulse/ui';
+  import { getConnectorErrorCopy } from '../copy/connector-error-copy';
 
   interface BrokenConnectorAlert {
     connectorId: string;
     connectorName: string;
     isEnabled: boolean;
+    error?: unknown;
   }
 
   const {
     brokenConnectors,
     onRecheck,
     onEnableAndScan,
+    onShowSources,
   }: {
-    brokenConnectors: BrokenConnectorAlert[];
+    brokenConnectors: readonly BrokenConnectorAlert[];
     onRecheck: (connectorId: string) => void;
     onEnableAndScan: (connectorId: string) => void;
+    onShowSources: () => void;
   } = $props();
-
-  let expanded = $state(false);
 </script>
 
-{#if brokenConnectors.length > 0}
-  <div class="mx-4 mb-3 rounded-xl border border-status-red/30 bg-status-red/10 px-4 py-3">
-    <div class="flex items-start gap-3">
-      <div
-        class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-status-red/15"
-      >
-        <Icon name="alert-circle" size={16} class="text-status-red-text" />
-      </div>
-      <div class="min-w-0 flex-1">
-        <p class="text-meta font-semibold text-text-primary">Santé des connecteurs</p>
-        <p class="mt-1 text-caption text-text-secondary">
-          {brokenConnectors.length === 1
-            ? `${brokenConnectors[0]?.connectorName} rencontre des erreurs répétées.`
-            : `${brokenConnectors.length} connecteurs rencontrent des erreurs répétées.`}
-        </p>
-
-        <div class="mt-3 rounded-xl border border-status-red/15 bg-surface-white/70 px-3 py-2">
-          <p class="eyebrow eyebrow--strong text-status-red-text">Impact opérationnel</p>
-          <p class="mt-1 text-caption leading-4 text-text-secondary">
-            Pulse peut sous-estimer les nouvelles missions tant que
-            {brokenConnectors.length === 1
-              ? ` ${brokenConnectors[0]?.connectorName}`
-              : ' ces sources'} ne remonte{brokenConnectors.length === 1 ? '' : 'nt'} plus de résultats
-            fiables.
-          </p>
-          <button
-            type="button"
-            class="mt-2 inline-flex items-center gap-1 rounded-md px-2 py-1 text-micro font-medium text-status-red-text transition-colors hover:bg-status-red/10"
-            onclick={() => (expanded = !expanded)}
-            aria-expanded={expanded}
-          >
-            {expanded ? 'Masquer l investigation' : 'Investiguer'}
-            <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={11} />
-          </button>
-        </div>
-
-        <div class="mt-3 flex flex-col gap-2">
-          {#each brokenConnectors as connector (connector.connectorId)}
-            <div
-              class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-light bg-page-canvas px-3 py-2"
-            >
-              <div>
-                <p class="text-caption font-medium text-text-primary">{connector.connectorName}</p>
-                <p class="text-micro text-text-muted">
-                  {connector.isEnabled
-                    ? 'Re-vérifiez ce connecteur maintenant.'
-                    : 'Ce connecteur est désactivé.'}
-                </p>
-                {#if expanded}
-                  <div class="mt-2 grid gap-1 text-micro text-text-subtle">
-                    <p>
-                      <span class="font-medium text-text-secondary">Cause probable:</span>
-                      session expirée, DOM modifié ou circuit breaker ouvert.
-                    </p>
-                    <p>
-                      <span class="font-medium text-text-secondary">Action:</span>
-                      {connector.isEnabled
-                        ? "relancer un diagnostic puis reconnecter la plateforme si l'erreur persiste."
-                        : 'réactiver seulement si cette source est utile à votre recherche actuelle.'}
-                    </p>
-                  </div>
-                {/if}
-              </div>
-              <div class="flex items-center gap-2">
-                {#if connector.isEnabled}
-                  <button
-                    class="rounded-lg border border-status-red/20 bg-status-red/10 px-3 py-1.5 text-caption font-medium text-status-red-text transition-colors hover:bg-status-red/15"
-                    onclick={() => onRecheck(connector.connectorId)}
-                  >
-                    Re-check
-                  </button>
-                {:else}
-                  <button
-                    class="rounded-lg border border-blueprint-blue/25 bg-blueprint-blue/15 px-3 py-1.5 text-caption font-medium text-blueprint-blue-on-tint transition-colors hover:bg-blueprint-blue/25"
-                    onclick={() => onEnableAndScan(connector.connectorId)}
-                  >
-                    Activer &amp; scan
-                  </button>
-                {/if}
-              </div>
-            </div>
-          {/each}
-        </div>
+{#each brokenConnectors as connector (connector.connectorId)}
+  {@const copy = getConnectorErrorCopy(connector)}
+  <div
+    role="status"
+    class="mx-4 mt-2.5 flex items-start gap-2.5 rounded-[10px] border border-panel-warn-border bg-panel-warn-bg px-3 py-2.5 text-panel-min text-panel-ink-secondary"
+  >
+    <Icon name="triangle-alert" size={18} class="mt-px shrink-0 text-panel-warn" />
+    <div class="min-w-0">
+      <p class="text-body font-[650] text-text-primary">{connector.connectorName} · {copy.label}</p>
+      <p class="mt-0.5 leading-[17px]">
+        {#if !connector.isEnabled}
+          Cette source est désactivée. Active-la pour retrouver ses missions dans ton feed.
+        {:else if copy.reconnectRecommended}
+          Vérifie ta connexion sur {connector.connectorName}, puis réessaie. Tes missions déjà
+          chargées restent disponibles.
+        {:else}
+          Le dernier scan de {connector.connectorName} a échoué. Tu peux toujours consulter les missions
+          déjà chargées.
+        {/if}
+      </p>
+      <div class="mt-1 flex flex-wrap gap-x-3 font-semibold">
+        <button
+          type="button"
+          class="min-h-6 text-[var(--color-panel-blue-text)] hover:underline"
+          onclick={() =>
+            connector.isEnabled
+              ? onRecheck(connector.connectorId)
+              : onEnableAndScan(connector.connectorId)}
+        >
+          {connector.isEnabled ? `Réessayer ${connector.connectorName}` : 'Activer et scanner'}
+        </button>
+        <button type="button" class="min-h-6 hover:underline" onclick={onShowSources}>
+          Voir l'état des sources
+        </button>
       </div>
     </div>
   </div>
-{/if}
+{/each}
