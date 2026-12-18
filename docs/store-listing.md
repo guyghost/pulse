@@ -1,10 +1,7 @@
 # Chrome Web Store — Fiche de publication
 
-Version de référence : **0.2.5**, build scellé au commit `5eb7ab830a75a459aba8f02b1b22208706a5998e`
-(GitHub Release `v0.2.5`, `missionpulse.zip` SHA-256 `5e2c5321f9c799444851d5a90869ebda4814fd55823b543ada6c1a54767754f3`). Toute affirmation ci-dessous décrit le `manifest.json` et le bundle
-réellement livrés dans `missionpulse.zip`, pas le manifest source complet. Le brouillon des
-réponses au questionnaire de confidentialité du dashboard CWS est dans
-[`cws-privacy-questionnaire.md`](./cws-privacy-questionnaire.md).
+Version cible : **0.2.6** (alignée sur `https://www.missionpulse.app` et sur le manifest `0.2.6`, aucune nouvelle permission Chrome par rapport à la `0.2.5`).
+Dernier build scellé précédent : **0.2.5** au commit `5eb7ab830a75a459aba8f02b1b22208706a5998e` (GitHub Release `v0.2.5`, `missionpulse.zip` SHA-256 `5e2c5321f9c799444851d5a90869ebda4814fd55823b543ada6c1a54767754f3`). Toute affirmation ci-dessous décrit le `manifest.json` et le bundle réellement livrés dans `missionpulse.zip`, pas le manifest source complet. Le brouillon des réponses au questionnaire de confidentialité du dashboard CWS est dans [`cws-privacy-questionnaire.md`](./cws-privacy-questionnaire.md).
 
 ---
 
@@ -13,100 +10,85 @@ réponses au questionnaire de confidentialité du dashboard CWS est dans
 - **Nom** : MissionPulse
 - **Catégorie** : Productivity
 - **Langue** : Français
-- **Site web** : https://missionpulse.app
-- **Politique de confidentialité** : https://missionpulse.app/privacy
-- **GitHub** : https://github.com/guyghost/pulse
+- **Site web** : https://www.missionpulse.app
+- **Politique de confidentialité** : https://www.missionpulse.app/privacy
+- **Code source** : https://github.com/guyghost/pulse
 
 ---
 
 ## Résumé court (132 caractères max)
 
-> Radar freelance tech : 4 plateformes, 1 feed scoré, exécution navigateur. Local-first.
+> 4 plateformes freelance, 1 seul feed dans Chrome. Missions notées de A à F selon ton profil. Gratuit, sans compte, local par défaut.
 
 ---
 
 ## Description détaillée
 
-**MissionPulse** est une extension Chrome gratuite pour les freelances tech
-français. Elle centralise les missions de Free-Work, LeHibou, Hiway et Cherry
-Pick dans un panneau latéral unique, explique les meilleures opportunités et
-vous laisse décider quoi ouvrir.
+**MissionPulse** est une extension Chrome gratuite pour les freelances tech en France et en remote. Elle réunit les missions de Free-Work, LeHibou, Hiway et Cherry Pick dans un panneau latéral unique, note chaque annonce de A à F selon tes critères et t'explique pourquoi. Le classement t'aide à trier ; c'est toi qui décides.
 
-Pensé pour les freelances tech, France & remote, qui surveillent des requêtes comme `missions freelance Java`, `mission freelance Spring Boot`, `TJM développeur freelance` ou `Free-Work LeHibou alternative`.
+### Ce que fait MissionPulse
 
-### Fonctionnalités
+- **4 plateformes, 1 seul feed** — Centralise Free-Work, LeHibou, Hiway et Cherry Pick directement dans le panneau latéral Chrome, sans multiplier les onglets.
+- **Notes de A à F et explication détaillée** — Chaque mission reçoit une note selon ta stack, ton TJM minimum, ta localisation, ta séniorité et tes préférences de télétravail. Ouvre « Pourquoi cette note ? » sur n'importe quelle ligne pour voir les critères qui pèsent.
+- **Tri rapide au quotidien** — Repère immédiatement ce qui vient d'arriver grâce à la pastille « Nouveau », filtre entre « À examiner » et « Toutes », puis clique sur « Suivre » ou « Écarter » (avec restauration possible à tout moment).
+- **Suivi de candidatures intégré** — Passe une mission en suivi, note ton avancement et retrouve toutes tes opportunités au même endroit, sans tableur parallèle.
+- **Alertes et résumé quotidien** — Choisis une note minimale, un TJM et des stacks requises. Chrome te prévient par notification et badge sur l'icône dès qu'une mission correspond, avec un résumé quotidien à 9 h — sans e-mail ni compte.
+- **Radar TJM et comparaison** — Consulte l'historique local des TJM par stack et par source, et compare jusqu'à 3 missions côte à côte.
+- **Déduplication** — Regroupe les missions publiées sur plusieurs plateformes pour réduire le bruit.
+- **Profil, CV et sauvegarde locale** — Garde ton profil et tes expériences dans Chrome (import LinkedIn optionnel déclenché par toi), et exporte tes données en JSON, CSV ou Markdown quand tu veux.
+- **Assistant de formulaire local (désactivé par défaut)** — Sur les formulaires des plateformes supportées, propose des valeurs issues de ton profil sur ta machine. Rien n'est inséré sans ta validation et aucun formulaire n'est soumis à ta place.
+- **IA optionnelle, jamais obligatoire** — Le classement de base est déterministe et fonctionne sans IA. Quand Gemini Nano est disponible dans Chrome, il peut affiner la note en local. Tu peux aussi activer la classification cloud avec ta propre clé Vercel AI Gateway.
 
-- **Feed centralisé gratuit** — Regroupe les missions de Free-Work, LeHibou,
-  Hiway et Cherry Pick dans une seule interface.
-- **Scoring déterministe et explicable** — Chaque mission reçoit un score basé sur vos compétences, TJM, localisation, séniorité et préférences remote.
-- **Score sémantique local optionnel** — Quand Gemini Nano est disponible dans Chrome, il affine le score sémantiquement sur votre machine. Le scoring de base reste déterministe et fonctionnel sans IA.
-- **Classification cloud optionnelle (clé personnelle)** — Si vous saisissez votre propre clé Vercel AI Gateway dans les paramètres, les missions enregistrées non encore classées peuvent être catégorisées par ce service. Sans clé, rien n'est envoyé.
-- **Shortlist actionnable** — Les missions 80+ compatibles avec votre stack, votre TJM et votre remote remontent avant le bruit.
-- **Bonus urgence** — Les missions avec une date de début proche sont mises en avant automatiquement.
-- **Radar TJM** — Historique et tendances du taux journalier par stack et par source. Négociez avec des données locales.
-- **Déduplication intelligente** — Détecte et fusionne les missions publiées sur plusieurs plateformes simultanément.
-- **Smart notifications** — Configurez vos critères (stack + TJM + score minimum) pour ne recevoir que les alertes pertinentes.
-- **Comparaison** — Sélectionnez jusqu'à 3 missions et comparez-les côte à côte (TJM, stack, remote, durée).
-- **Profil et CV locaux** — Gardez votre stack, votre TJM cible, vos préférences remote et vos expériences dans l’extension. Import LinkedIn optionnel, déclenché par vous.
-- **Assistant de formulaire local (désactivé par défaut)** — Sur les formulaires de candidature des plateformes supportées, propose une valeur issue de votre profil, générée sur votre machine ; rien n'est inséré sans votre validation et le formulaire n'est jamais soumis à votre place.
-- **Scan parallèle** — 4 connecteurs distribués par défaut, exécutés avec un
-  pool borné.
-- **Export** — Exportez vos missions en JSON, CSV ou Markdown, avec filtres appliqués.
-- **Favoris, masquage et offline** — Retenez ce qui compte, réduisez le bruit et relisez vos données sans connexion.
-
-### Plateformes sources
-
-Ce build interroge exactement 4 plateformes :
+### Plateformes supportées
 
 - Free-Work (`www.free-work.com`)
 - LeHibou (`*.lehibou.com`)
-- Hiway (`hiway-missions.fr`, dont les missions sont servies par l'API Supabase publique de Hiway)
+- Hiway (`hiway-missions.fr`)
 - Cherry Pick (`app.cherry-pick.io`)
 
 ### Comment ça marche
 
-1. **Installez** l'extension depuis le Chrome Web Store.
-2. **Configurez** votre profil : compétences, TJM cible, localisation, séniorité et préférences.
-3. **Gardez vos sessions plateforme** dans votre navigateur ; MissionPulse les réutilise localement.
-4. **Ouvrez le panneau latéral** — MissionPulse scanne les plateformes et affiche les missions triées par pertinence.
+1. **Ajoute l'extension** depuis le Chrome Web Store — aucun compte à créer.
+2. **Règle ton profil** : stack, TJM minimum, localisation et préférences de télétravail.
+3. **Reste connecté normalement** à tes plateformes habituelles dans Chrome.
+4. **Ouvre le panneau latéral** : MissionPulse récupère et classe les missions pour que tu repères vite celles qui te correspondent.
 
 ### Compatibilité
 
-Fonctionne sur Chrome, Brave, Edge, Arc et Dia.
+Google Chrome, version 114 ou ultérieure.
 
-### Vie privée
+### Confidentialité
 
-Cette version fonctionne sans compte MissionPulse : elle n'expose ni
-synchronisation, ni crédits, ni paiement, et n'envoie aucune donnée à un
-serveur MissionPulse. Votre profil, votre CV, les missions et l'historique TJM
-restent dans les stockages locaux de l'extension.
+Par défaut, tes missions, ton profil, ton CV et tes réglages restent dans ton navigateur. MissionPulse fonctionne sans compte, sans serveur MissionPulse, sans publicité et sans télémétrie.
 
-L'extension contacte directement depuis votre navigateur les 4 plateformes
-ci-dessus pour lire leurs missions, avec vos mots-clés de recherche. Pour LeHibou, elle ne lit que les cookies que votre navigateur enverrait lui-même à l'adresse de l'API LeHibou qui liste les missions (domaine, chemin et attribut Secure respectés) et les joint à cette seule requête, via une règle réseau temporaire supprimée après la requête (pour Cherry Pick, le navigateur joint vos cookies
-Cherry Pick aux seules requêtes vers Cherry Pick) ; aucun mot de passe, cookie ou jeton de session
-n'est transmis à MissionPulse ni à un autre service. MissionPulse ne stocke
-jamais vos identifiants de plateformes.
+L'extension interroge directement les 4 plateformes depuis Chrome avec tes critères de recherche. Elle ne stocke jamais tes mots de passe. Pour LeHibou, elle lit uniquement les cookies que Chrome enverrait lui-même à l'endpoint de liste des missions LeHibou et les joint à cette seule requête via une règle réseau temporaire supprimée immédiatement après ; pour Cherry Pick, Chrome joint tes cookies aux seules requêtes vers Cherry Pick. Aucun identifiant ni cookie n'est transmis à MissionPulse ou à un tiers.
 
-Gemini Nano s'exécute sur votre machine quand il est disponible ; sans cette
-IA locale, le scoring déterministe continue de fonctionner. Seul traitement
-IA hors de votre machine, et uniquement si vous saisissez votre propre clé Vercel
-AI Gateway : le titre (200 caractères max), les technologies, le mode de travail et la description (1 500 caractères max) des missions enregistrées pas encore classées (25 par scan par défaut) sont envoyés à Vercel AI Gateway pour classification, avec la conservation des données désactivée dans la requête.
-Votre profil n'est pas envoyé. Aucun outil d'analytics ni de télémétrie. Code
-source ouvert sur GitHub.
+**Seule exception externe (opt-in) :** si tu saisis ta propre clé Vercel AI Gateway dans les paramètres, seuls le titre (200 caractères max), les technologies, le mode de travail et la description (1 500 caractères max) des annonces non encore classées sont envoyés à ce service, avec la conservation des données désactivée côté fournisseur (la description d'une annonce peut toutefois mentionner un tarif ou un lieu). Ton profil, tes cookies, ton TJM et ta localisation ne sont jamais transmis.
+
+Projet open source (licence MIT) : https://github.com/guyghost/pulse
+
+---
+
+## Notes de version — 0.2.6 (Store & GitHub Release)
+
+- **Panneau latéral repensé** : liste plus dense et lisible d'un coup d'œil, bloc dépliable « Pourquoi cette note ? » à la sélection d'une mission, et navigation supérieure clarifiée.
+- **Tri plus fluide** : deux vues (« À examiner » et « Toutes »), pastille « Nouveau » et actions directes « Suivre », « Écarter » et « Restaurer ».
+- **Nouvelle identité visuelle** : icône « Onde de Verre » et contrastes renforcés, avec navigation clavier améliorée.
+- **Notifications affinées** : résumé quotidien à 9 h plus lisible, sans marquer une mission comme vue avant que tu l'aies consultée dans le panneau.
+- **Aucune nouvelle permission Chrome.**
 
 ---
 
 ## Éléments de langage (comms)
 
-À utiliser tels quels sur la landing, les réseaux et le support, pour rester
-aligné avec le build 0.2.5 :
+À utiliser tels quels sur la landing, les réseaux et le support, pour rester aligné avec la `0.2.6` :
 
 - « 4 plateformes : Free-Work, LeHibou, Hiway, Cherry Pick. »
-- « Exécution dans votre navigateur, sans compte MissionPulse. »
-- « Aucune donnée envoyée à MissionPulse. Classification cloud uniquement avec votre propre clé Vercel AI Gateway. »
-- « Gemini Nano local quand Chrome le propose ; sinon scoring déterministe. »
-- À ne pas promettre pour 0.2.5 : compte, synchronisation, Copilot, génération de candidature
-  côté serveur, autres plateformes que les 4 ci-dessus, « 100 % hors ligne ».
+- « Exécution dans Chrome (114+), sans compte MissionPulse. »
+- « Missions notées de A à F selon ton profil, avec explication détaillée. Le classement t'aide à trier ; c'est toi qui décides. »
+- « Aucune donnée envoyée à MissionPulse. Classification cloud uniquement avec ta propre clé Vercel AI Gateway. »
+- « Gemini Nano local quand Chrome le propose ; sinon classement déterministe. »
+- À ne pas promettre pour `0.2.6` : compte, synchronisation, Copilot, génération de candidature côté serveur, autres plateformes que les 4 ci-dessus, scores chiffrés ou fourchettes de TJM, « 100 % hors ligne ».
 
 ---
 
@@ -130,9 +112,9 @@ Les cinq captures proviennent du [build candidat 0.2.6](./store-screenshots/0.2.
 ## Permissions justifiées
 
 Statut : **défaut** = utilisé sans action particulière de l'utilisateur ; **opt-in** = seulement
-après une action ou un réglage explicite. Le manifest 0.2.5 ne déclare plus `activeTab` ni
-`identity`, ni les hosts `copilot.missionpulse.app` et `ai-gateway.vercel.app` (présents, sans
-usage, dans 0.2.4).
+après une action ou un réglage explicite. Le manifest 0.2.6 conserve exactement les mêmes permissions
+que la 0.2.5 (qui avait retiré `activeTab`, `identity`, et les hosts `copilot.missionpulse.app` et
+`ai-gateway.vercel.app`, présents sans usage dans 0.2.4).
 
 | Permission              | Statut | Justification                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | ----------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -165,9 +147,9 @@ les pages des 4 plateformes (`www.free-work.com`, `*.lehibou.com`, `hiway-missio
 (`formAssistMatches` dans `apps/extension/src/lib/shell/connectors/meta.ts`). Il reste inerte tant
 que l'assistant de formulaire n'est pas activé dans les paramètres (désactivé par défaut).
 
-### Risques de revue pour 0.2.5
+### Risques de revue (0.2.5 → 0.2.6)
 
-- Corrigés dans 0.2.5 (par rapport à 0.2.4) : `identity`, `activeTab`,
+- Corrigés depuis 0.2.5 (par rapport à 0.2.4) et inchangés en 0.2.6 : `identity`, `activeTab`,
   `https://copilot.missionpulse.app/*` et `https://ai-gateway.vercel.app/*` retirés du manifest
   (Copilot fermé au build : le service worker n'instancie qu'un coordinateur désactivé) ; plus de
   script de contenu sur le host d'API Supabase de Hiway ; cookies LeHibou limités à ceux en portée
