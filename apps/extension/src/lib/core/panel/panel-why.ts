@@ -109,9 +109,9 @@ export function containsScoreFigure(text: string): boolean {
   const t = normalizeForCheck(text);
   return (
     /[%\u066a\u2030]/.test(t) ||
-    /(?:^|\s|\d)pour\s*cent/i.test(t) ||
+    /(?<!\p{L})pour\s*cent/iu.test(t) ||
     /\/\s*100(?!\d)/.test(t) ||
-    /(?:^|\s|\d)sur\s+100(?!\d)/i.test(t) ||
+    /(?<!\p{L})sur\s*100(?!\d)/iu.test(t) ||
     /\bscore\b/i.test(t)
   );
 }

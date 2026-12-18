@@ -150,7 +150,12 @@ describe('panel focus', () => {
     expect(visible.style.outlineOffset).toBe('2px');
     expect(selectors(hidden)).toEqual(controls.map((s) => `${s}:focus:not(:focus-visible)`).sort());
     expect(hidden.style.outlineStyle).toBe('none');
-    expect(hidden.style.boxShadow).toBe('none');
+    // Resting elevation (box-shadow / --tw-shadow) must survive mouse focus.
+    expect(hidden.style.boxShadow).toBe('');
+    for (const ring of ['--tw-ring-shadow', '--tw-ring-offset-shadow', '--tw-inset-ring-shadow']) {
+      expect(hidden.style.getPropertyValue(ring)).toBe('0 0 #0000');
+    }
+    expect(hidden.style.getPropertyValue('--tw-shadow')).toBe('');
   });
 
   it('insets visible focus inside the list after the default offset', () => {
