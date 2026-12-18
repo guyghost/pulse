@@ -52,7 +52,15 @@ textarea:focus:not(:focus-visible),
 [role='listbox']:focus:not(:focus-visible),
 [role='tab']:focus:not(:focus-visible) {
   outline: none;
-  box-shadow: none;
+  /*
+   * Only the Tailwind focus ring (drawn with box-shadow) is removed. The
+   * resting elevation lives in --tw-shadow (shadow-sm, shadow-subtle-2 on
+   * Button and SegmentedControl) or in a plain box-shadow, both preserved,
+   * so a mouse click does not flatten the control until focus moves away.
+   */
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+  --tw-inset-ring-shadow: 0 0 #0000;
 }
 
 /* Keep the ring inside the scrolling list to avoid clipping. */
@@ -98,13 +106,6 @@ textarea:focus:not(:focus-visible),
  * ================================================ */
 
 @layer components {
-  .panel-026-typography {
-    --text-micro: var(--text-panel-min);
-    --text-caption: var(--text-panel-min);
-    --text-micro--line-height: var(--text-panel-min--line-height);
-    --text-caption--line-height: var(--text-panel-min--line-height);
-  }
-
   .panel-shell {
     background: var(--color-page-canvas);
   }
@@ -134,11 +135,4 @@ textarea:focus:not(:focus-visible),
   .animation-delay-500 {
     animation-delay: 500ms;
   }
-}
-
-/* Feed aliases for the shared light panel tokens. */
-:root {
-  --color-panel-line: var(--color-panel-separator);
-  --color-panel-muted: var(--color-text-subtle);
-  --color-badge-new-bg: var(--color-panel-blue-tint);
 }
