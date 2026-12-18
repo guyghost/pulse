@@ -441,9 +441,20 @@ async function openDockedPanel(
   const panel = await attachSidePanel(DEBUG_PORT, extensionId);
   await panel.send('Page.addScriptToEvaluateOnNewDocument', { source: PRESERVE_NEW });
   const panelUrl = await panel.evaluate<string>(`() => location.href`);
-  // Tear down the initial unpatched document before restoring seenMissionIds so no
-  // 1.5 s dwell timer from the first load can race and clear the "Nouveau" badges.
+  // Tear down the initial unpatched document and wait for about:blank to finish
+  // loading before restoring seenMissionIds, so no dwell timer or unload flush
+  // from the first load can overwrite the seeded state.
+  await panel.send('Page.stopLoading');
   await panel.send('Page.navigate', { url: 'about:blank' });
+  const deadline = Date.now() + 5_000;
+  while (Date.now() < deadline) {
+    const unloaded = await panel.evaluate<boolean>(
+      `() => location.href === 'about:blank' && document.readyState === 'complete'`
+    );
+    if (unloaded) break;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  await new Promise((resolve) => setTimeout(resolve, 150));
   if (initialSeenIds) {
     await seedPage.evaluate(async (ids) => {
       await chrome.runtime.sendMessage({ type: 'SAVE_SEEN_MISSIONS', payload: ids });
