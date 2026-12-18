@@ -1463,6 +1463,7 @@
             dwellPaused={!active ||
               visibilityState === 'hidden' ||
               Boolean(
+                (page.arrivalStackVisible && MissionArrivalStack && arrivalDrawerExpanded) ||
                 filterSheet ||
                 investigationMission ||
                 page.showShortcutsHelp ||

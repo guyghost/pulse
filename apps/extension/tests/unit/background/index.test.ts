@@ -1075,6 +1075,36 @@ describe('background auto-scan notifications', () => {
     expect(saveSeenIds).not.toHaveBeenCalled();
   });
 
+  it.each(['seen', 'notified'])(
+    'preserves the badge and count when the %s history cannot be read',
+    async (key) => {
+      const sender = await vi.importActual<
+        typeof import('../../../src/lib/shell/notifications/notify-missions')
+      >('../../../src/lib/shell/notifications/notify-missions');
+      notifyHighScoreMissions.mockImplementation(sender.notifyHighScoreMissions);
+      const notified = await import('../../../src/lib/shell/storage/notified-missions');
+      const getNotifiedIds = vi.spyOn(notified, 'getNotifiedIds');
+      try {
+        const read = key === 'seen' ? getSeenIds : getNotifiedIds;
+        read.mockRejectedValue(new Error('Storage unavailable'));
+
+        await alarmListener?.({
+          name: 'auto-scan',
+          scheduledTime: key === 'seen' ? 1779436800007 : 1779436800008,
+        });
+
+        await vi.waitFor(() => expect(notifyHighScoreMissions).toHaveResolvedTimes(2));
+        expect(read).toHaveBeenCalledTimes(2);
+        expect(setNewMissionCount).not.toHaveBeenCalled();
+        expect(resetNewMissionCount).not.toHaveBeenCalled();
+        expect(setBadgeText).not.toHaveBeenCalled();
+        expect(chrome.notifications.create).not.toHaveBeenCalled();
+      } finally {
+        getNotifiedIds.mockRestore();
+      }
+    }
+  );
+
   it('clears badge and new mission count when scan returns no missions', async () => {
     runScan.mockImplementationOnce(
       successfulScanImplementation({

@@ -80,10 +80,9 @@ export interface NotificationResult {
    * Mission IDs that passed notification filters for this scan.
    * Populated even when the Chrome notification was not shown (rate-limit or
    * create failure). Empty when alerts are disabled/muted or nothing matches.
-   * The extension icon badge uses this so it matches the notification
-   * differential instead of counting every unseen mission from the scan.
+   * Null when history is unavailable and the current badge must be preserved.
    */
-  notifiableMissionIds: string[];
+  notifiableMissionIds: string[] | null;
 }
 
 const emptyNotificationResult = (): NotificationResult => ({
@@ -138,8 +137,9 @@ export const notifyHighScoreMissions = async (
     return emptyNotificationResult();
   }
 
-  return withNotificationHistory(emptyNotificationResult(), (history) =>
-    deliverScanNotification(missions, settings, connectedAlertPreferences, history)
+  return withNotificationHistory<NotificationResult>(
+    { shown: false, notifiedMissionIds: [], notifiableMissionIds: null },
+    (history) => deliverScanNotification(missions, settings, connectedAlertPreferences, history)
   );
 };
 

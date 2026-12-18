@@ -298,6 +298,42 @@ test('the detail sheet marks its mission read and interrupts dwell for covered r
   await expect(other.getByText('Nouveau')).toHaveCount(0);
 });
 
+test('the expanded arrival drawer interrupts dwell until it closes', async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 800 });
+  await seedSelectionFeed(page, 20);
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  await page.evaluate(async () => {
+    const { payload } = await chrome.runtime.sendMessage({ type: 'GET_FEED_MISSIONS' });
+    await chrome.runtime.sendMessage({
+      type: 'MISSIONS_UPDATED',
+      projection: 'cold-only',
+      payload: [{ ...payload[0], id: 'new-arrival' }],
+    });
+  });
+  const stack = page.getByTestId('mission-arrival-stack');
+  const trigger = stack.getByRole('button', { name: /^Ouvrir/ });
+  await expect(trigger).toBeVisible();
+  const row = missionCards(page).last();
+  const badge = row.getByText('Nouveau', { exact: true });
+  await row.scrollIntoViewIfNeeded();
+  await expect(row).toBeInViewport({ ratio: 0.5 });
+  await expect(badge).toBeVisible();
+  await page.clock.runFor(500);
+  await trigger.click();
+  await expect(stack.getByTestId('arrival-drawer-heading')).toBeVisible();
+  await page.clock.runFor(2000);
+  await expect(row).toBeInViewport({ ratio: 0.5 });
+  await expect(badge).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeVisible();
+  await expect(row).toBeInViewport({ ratio: 0.5 });
+  await page.clock.runFor(1499);
+  await expect(badge).toBeVisible();
+  await page.clock.runFor(200);
+  await expect(badge).toHaveCount(0);
+});
+
 test('a failed announcement opening does not mark the row read', async ({ page }) => {
   await seedSelectionFeed(page, 20);
   await page.clock.install();

@@ -139,6 +139,8 @@ Le service worker sérialise les envois pour qu’un scan et le digest ne notifi
 Le badge de l'icône d'extension est piloté par `notifiableMissionIds` issu de
 `notifyHighScoreMissions` (même filtre de score / alerte intelligente que la
 notification Chrome), et non par le nombre brut de missions non vues du scan.
+Si la lecture de l’historique échoue, `notifiableMissionIds` vaut `null` et le
+badge conserve son compteur. Une liste vide remet le compteur à zéro.
 
 ---
 

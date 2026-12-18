@@ -1277,8 +1277,11 @@ async function persistPostCommitEffects(
 
     // The sender excludes seen and previously notified missions before scoring.
     // Badge the eligible set even when Chrome delivery is rate-limited.
-    const notification = await notifyHighScoreMissions(missions, settingsSnapshot);
-    const badgeCount = notification.notifiableMissionIds.length;
+    const { notifiableMissionIds } = await notifyHighScoreMissions(missions, settingsSnapshot);
+    if (notifiableMissionIds === null) {
+      return;
+    }
+    const badgeCount = notifiableMissionIds.length;
     if (badgeCount > 0) {
       await setNewMissionCount(badgeCount);
       await chrome.action.setBadgeText({ text: String(badgeCount) });
