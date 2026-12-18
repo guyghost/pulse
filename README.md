@@ -211,6 +211,7 @@ apps/extension/store-assets/
 ├── screenshot-2-tjm.png        # 1280×800 — Dashboard TJM
 ├── screenshot-3-privacy.png    # 1280×800 — Architecture local-first
 ├── promo-tile-440x280.png      # 440×280 — Tile promotionnelle
+├── marquee-1400x560.png        # 1400×560 — Marquee promotionnelle
 └── *.svg                       # Sources éditables
 ```
 
