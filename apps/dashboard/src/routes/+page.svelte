@@ -705,16 +705,7 @@
           <span
             class="flex h-9 w-9 items-center justify-center rounded-lg border border-border-light bg-surface-white text-text-primary"
           >
-            <svg viewBox="0 0 128 128" class="h-6 w-6" aria-hidden="true">
-              <polyline
-                points="18,64 38,64 46,44 54,84 64,38 74,78 82,52 90,64 110,64"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              ></polyline>
-            </svg>
+            <img src="/logos/missionpulse.png" alt="" class="h-6 w-6" />
           </span>
           <span class="text-sm font-semibold tracking-normal">MissionPulse</span>
         </a>
@@ -811,16 +802,7 @@
         <span
           class="flex h-9 w-9 items-center justify-center rounded-lg border border-border-light bg-page-canvas text-text-primary"
         >
-          <svg viewBox="0 0 128 128" class="h-6 w-6" aria-hidden="true">
-            <polyline
-              points="18,64 38,64 46,44 54,84 64,38 74,78 82,52 90,64 110,64"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            ></polyline>
-          </svg>
+          <img src="/logos/missionpulse.png" alt="" class="h-6 w-6" />
         </span>
         <span class="text-sm font-semibold tracking-normal">MissionPulse</span>
       </a>
@@ -945,8 +927,9 @@
                 stroke="currentColor"
                 stroke-width="2"
                 aria-hidden="true"
-                ><path d="M3 7h6l2 2h10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"></path></svg
               >
+                <path d="M3 7h6l2 2h10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"></path>
+              </svg>
             </button>
             <button
               class="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border-light bg-surface-white text-text-subtle hover:bg-page-canvas hover:text-text-primary"
@@ -1492,8 +1475,10 @@
                           stroke="currentColor"
                           stroke-width="2.5"
                           stroke-linecap="round"
-                          stroke-linejoin="round"><path d="m5 12 4 4L19 6"></path></svg
+                          stroke-linejoin="round"
                         >
+                          <path d="m5 12 4 4L19 6"></path>
+                        </svg>
                       {:else}
                         {index + 1}
                       {/if}

@@ -33,18 +33,7 @@
 <nav class="nav" class:nav--scrolled={scrolled} aria-label="Navigation principale">
   <div class="container nav__container">
     <a href="/" class="nav__brand" aria-label="MissionPulse - Accueil">
-      <div class="nav__logo">
-        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 128 128">
-          <polyline
-            points="18,64 38,64 46,44 54,84 64,38 74,78 82,52 90,64 110,64"
-            fill="none"
-            stroke="var(--color-text-primary)"
-            stroke-width="8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </div>
+      <img class="nav__logo" src="/logos/missionpulse.png" alt="" />
       <span class="nav__title">Mission<span>Pulse</span></span>
     </a>
 
@@ -220,15 +209,16 @@
       <ul>
         <li>
           <strong>LeHibou</strong> — l'extension vérifie la présence de votre cookie de session
-          LeHibou puis joint à la seule requête qui liste les missions (<code
-            >https://api.lehibou.com/api/search/mission/list</code
-          >) les cookies que votre navigateur enverrait lui-même à cette adresse (portée de domaine,
-          de chemin et attribut Secure respectés), pour lire les missions qui vous sont accessibles.
-          Les autres cookies lehibou.com ne sont pas transmis. Pour cela, l'en-tête Cookie est placé
-          temporairement dans une règle réseau dynamique (<code>declarativeNetRequest</code>),
-          limitée à cette adresse et supprimée après la requête et au redémarrage de l'extension ;
-          si le navigateur s'interrompt pendant un scan, cette règle peut subsister jusqu'au
-          redémarrage suivant.
+          LeHibou puis joint à la seule requête qui liste les missions (<code>
+            https://api.lehibou.com/api/search/mission/list
+          </code>) les cookies que votre navigateur enverrait lui-même à cette adresse (portée de
+          domaine, de chemin et attribut Secure respectés), pour lire les missions qui vous sont
+          accessibles. Les autres cookies lehibou.com ne sont pas transmis. Pour cela, l'en-tête
+          Cookie est placé temporairement dans une règle réseau dynamique (<code>
+            declarativeNetRequest
+          </code>), limitée à cette adresse et supprimée après la requête et au redémarrage de
+          l'extension ; si le navigateur s'interrompt pendant un scan, cette règle peut subsister
+          jusqu'au redémarrage suivant.
         </li>
         <li>
           <strong>LinkedIn</strong> (import déclenché par vous) — l'extension vérifie seulement la présence
@@ -327,9 +317,9 @@
 
       <p>
         MissionPulse est un projet open-source. Le code est disponible pour audit sur
-        <a href="https://github.com/guyghost/pulse" target="_blank" rel="noopener noreferrer"
-          >GitHub</a
-        >.
+        <a href="https://github.com/guyghost/pulse" target="_blank" rel="noopener noreferrer">
+          GitHub
+        </a>.
       </p>
 
       <p class="privacy-return">
@@ -344,18 +334,7 @@
   <div class="container">
     <div class="footer__content">
       <div class="footer__brand">
-        <div class="footer__logo">
-          <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 128 128">
-            <polyline
-              points="18,64 38,64 46,44 54,84 64,38 74,78 82,52 90,64 110,64"
-              fill="none"
-              stroke="var(--color-text-primary)"
-              stroke-width="8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-        </div>
+        <img class="footer__logo" src="/logos/missionpulse.png" alt="" />
         <span class="footer__title">Mission<span>Pulse</span></span>
       </div>
 
@@ -365,8 +344,10 @@
           href="https://github.com/guyghost/pulse"
           class="footer__link"
           target="_blank"
-          rel="noopener noreferrer">GitHub</a
+          rel="noopener noreferrer"
         >
+          GitHub
+        </a>
         <a href="mailto:contact@missionpulse.app" class="footer__link">Contact</a>
       </nav>
 

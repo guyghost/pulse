@@ -3009,7 +3009,7 @@ chrome.action.onUserSettingsChanged?.addListener(async (change) => {
     try {
       await chrome.notifications.create('suggest-auto-scan', {
         type: 'basic',
-        iconUrl: 'static/icons/icon-128.svg',
+        iconUrl: 'static/icons/icon-128.png',
         title: 'MissionPulse',
         message: 'Activez le scan automatique dans les paramètres pour ne rater aucune mission.',
       });

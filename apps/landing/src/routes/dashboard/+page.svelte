@@ -153,18 +153,7 @@
 <nav class="nav" aria-label="Navigation principale">
   <div class="container nav__container">
     <a href="/" class="nav__brand" aria-label="MissionPulse - Accueil">
-      <div class="nav__logo">
-        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 128 128">
-          <polyline
-            points="18,64 38,64 46,44 54,84 64,38 74,78 82,52 90,64 110,64"
-            fill="none"
-            stroke="var(--color-text-primary)"
-            stroke-width="8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          ></polyline>
-        </svg>
-      </div>
+      <img class="nav__logo" src="/logos/missionpulse.png" alt="" />
       <span class="nav__title">Mission<span>Pulse</span></span>
     </a>
 

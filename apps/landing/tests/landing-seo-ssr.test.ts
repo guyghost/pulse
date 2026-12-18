@@ -19,6 +19,19 @@ function expectPng(path: string, width: number, height: number) {
 describe('landing page SSR', () => {
   const { body, head } = render(Home);
 
+  it('ships the brand logo and the icons linked from the document shell', () => {
+    const shell = readFileSync(new URL('../src/app.html', import.meta.url), 'utf8');
+    expect(shell).toContain('rel="icon" href="/favicon.ico"');
+    expect(shell).toContain('rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"');
+    expect(shell).toContain('rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"');
+    const ico = readFileSync(new URL('../static/favicon.ico', import.meta.url));
+    expect(ico.subarray(0, 4).toString('hex')).toBe('00000100');
+    expectPng('/favicon-32.png', 32, 32);
+    expectPng('/apple-touch-icon.png', 180, 180);
+    expectPng('/logos/missionpulse.png', 512, 512);
+    expect(body.match(/src="\/logos\/missionpulse\.png"/g)).toHaveLength(2);
+  });
+
   it('renders the ten sections in order, with all answers and the footer in the initial HTML', () => {
     const sections = Array.from(body.matchAll(/<section\b[^>]* id="([^"]+)"/g), ([, id]) => id);
     expect(sections).toEqual([
