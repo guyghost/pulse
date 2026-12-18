@@ -87,6 +87,12 @@ import {
   type MissionDwellSignal,
 } from '$lib/core/feed/mission-arrival-queue';
 import {
+  initialDwellState,
+  reduceDwell,
+  SEEN_DWELL_MIN_RATIO,
+  type DwellEvent,
+} from '$lib/core/panel/panel-new';
+import {
   createArrivalPreviewCacheState,
   transitionArrivalPreviewCache,
   type ArrivalPreviewCacheSource,
@@ -180,6 +186,19 @@ const SCORE_BUCKETS: Array<Omit<ScoreBucketSummary, 'count'>> = [
 
 const MAX_SAVED_VIEWS = 12;
 const SEEN_FLUSH_MS = 120;
+
+function toDwellEvent(id: string, signal: MissionDwellSignal): DwellEvent {
+  if (signal.type === 'cancelled') {
+    return { type: 'ROW_LEFT_LIST', id };
+  }
+  return {
+    type: signal.type === 'started' ? 'VISIBILITY' : 'DWELL_ELAPSED',
+    id,
+    at: signal.at,
+    // Legacy signals only reported that the threshold was met.
+    ratio: signal.ratio ?? SEEN_DWELL_MIN_RATIO,
+  };
+}
 
 function toProfileImpactInput(profile: UserProfile | null): ProfileImpactInput {
   return {
@@ -346,6 +365,7 @@ export function createFeedPageState(
   const favoritePendingIds = new SvelteSet<string>();
   let hidden = $state<Record<string, number>>({});
   let pendingSeenIds = new Set<string>();
+  let defaultDwellState = initialDwellState;
   let seenFlushTimer: ReturnType<typeof setTimeout> | null = null;
   let arrivalQueueState = $state(createMissionArrivalQueueState());
   let arrivalObservedEffects: MissionArrivalQueueEffect[] = [];
@@ -886,6 +906,7 @@ export function createFeedPageState(
   }
 
   function enterStableNewQueue(): void {
+    defaultDwellState = initialDwellState;
     dispatchArrival({
       type: 'ENTER_NEW_QUEUE',
       orderedUnseenIds: newQueueCandidateMissions.map((mission) => mission.id),
@@ -898,8 +919,13 @@ export function createFeedPageState(
 
   function handleMissionReadSignal(missionId: string, signal: MissionDwellSignal): void {
     if (!stableQueueActive) {
-      if (signal.type === 'elapsed') {
-        handleMissionSeen(missionId);
+      const result = reduceDwell(defaultDwellState, toDwellEvent(missionId, signal), {
+        mode: 'default',
+        seenIds: seenSet,
+      });
+      defaultDwellState = result.state;
+      for (const id of result.markSeen) {
+        handleMissionSeen(id);
       }
       return;
     }
@@ -1783,6 +1809,7 @@ export function createFeedPageState(
   }
 
   function dispose(): void {
+    defaultDwellState = initialDwellState;
     if (searchDebounceTimer) {
       clearTimeout(searchDebounceTimer);
     }

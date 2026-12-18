@@ -65,9 +65,9 @@ export interface PendingSnapshot {
 }
 
 export type MissionDwellSignal =
-  | { type: 'started'; at: number }
+  | { type: 'started'; at: number; ratio?: number }
   | { type: 'cancelled'; at: number }
-  | { type: 'elapsed'; at: number };
+  | { type: 'elapsed'; at: number; ratio?: number };
 
 export type MissionQueueRegion =
   | { value: 'all-feed' }

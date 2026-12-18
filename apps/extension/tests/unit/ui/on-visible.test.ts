@@ -9,6 +9,7 @@ class MockObserver {
   static instances: MockObserver[] = [];
   callback: IntersectionObserverCallback;
   elements: Element[] = [];
+  pending: IntersectionObserverEntry[] = [];
   options?: IntersectionObserverInit;
 
   constructor(cb: IntersectionObserverCallback, options?: IntersectionObserverInit) {
@@ -27,6 +28,18 @@ class MockObserver {
 
   disconnect() {
     this.elements = [];
+  }
+
+  queue(target: Element, intersectionRatio: number) {
+    this.pending.push({
+      target,
+      isIntersecting: intersectionRatio > 0,
+      intersectionRatio,
+    } as IntersectionObserverEntry);
+  }
+
+  takeRecords() {
+    return this.pending.splice(0);
   }
 
   trigger({
@@ -57,12 +70,13 @@ describe('onVisible', () => {
   });
 
   afterEach(() => {
+    document.body.replaceChildren();
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
   it('emits elapsed only after continuous visibility reaches the dwell threshold', () => {
-    const el = document.createElement('div');
+    const el = document.body.appendChild(document.createElement('div'));
     const onSignal = vi.fn();
     const action = onVisible(el, { onSignal });
     const observer = MockObserver.instances[0];
@@ -71,7 +85,7 @@ describe('onVisible', () => {
     expect(DWELL_THRESHOLD_MS).toBe(1500);
 
     observer.trigger({ isIntersecting: true, intersectionRatio: DWELL_INTERSECTION_RATIO });
-    expect(onSignal).toHaveBeenCalledWith({ type: 'started', at: 1_000 });
+    expect(onSignal).toHaveBeenCalledWith({ type: 'started', at: 1_000, ratio: 0.5 });
 
     vi.advanceTimersByTime(DWELL_THRESHOLD_MS - 1);
     expect(onSignal).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'elapsed' }));
@@ -80,10 +94,74 @@ describe('onVisible', () => {
     expect(onSignal).toHaveBeenCalledWith({
       type: 'elapsed',
       at: 1_000 + DWELL_THRESHOLD_MS,
+      ratio: 0.5,
     });
     expect(observer.elements).not.toContain(el);
 
     action.destroy();
+  });
+
+  it('drains late intersections for every row before completing a dwell', () => {
+    const first = document.body.appendChild(document.createElement('div'));
+    const second = document.body.appendChild(document.createElement('div'));
+    const firstSignal = vi.fn();
+    const secondSignal = vi.fn();
+    onVisible(first, { onSignal: firstSignal });
+    onVisible(second, { onSignal: secondSignal });
+    const observer = MockObserver.instances[0];
+    observer.trigger({ isIntersecting: true, intersectionRatio: 0.8 });
+    vi.advanceTimersByTime(DWELL_THRESHOLD_MS - 1);
+    observer.queue(first, 0.49);
+    observer.queue(second, 0.2);
+    vi.advanceTimersByTime(1);
+
+    for (const signal of [firstSignal, secondSignal]) {
+      expect(signal).toHaveBeenLastCalledWith({ type: 'cancelled', at: 2_500 });
+      expect(signal).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'elapsed' }));
+    }
+  });
+
+  it('requires a fresh dwell after a queued drop and re-entry', () => {
+    const el = document.body.appendChild(document.createElement('div'));
+    const onSignal = vi.fn();
+    onVisible(el, { onSignal });
+    const observer = MockObserver.instances[0];
+    observer.trigger({ isIntersecting: true, intersectionRatio: 0.8 });
+    observer.queue(el, 0.49);
+    observer.queue(el, 0.6);
+
+    vi.advanceTimersByTime(DWELL_THRESHOLD_MS);
+    expect(onSignal.mock.calls.map(([signal]) => signal.type)).toEqual([
+      'started',
+      'cancelled',
+      'started',
+    ]);
+    vi.advanceTimersByTime(DWELL_THRESHOLD_MS);
+    expect(onSignal).toHaveBeenLastCalledWith({ type: 'elapsed', at: 4_000, ratio: 0.6 });
+  });
+
+  it('cancels when a row is disconnected before the timer fires', () => {
+    const el = document.body.appendChild(document.createElement('div'));
+    const onSignal = vi.fn();
+    onVisible(el, { onSignal });
+    MockObserver.instances[0].trigger({ isIntersecting: true, intersectionRatio: 0.8 });
+    el.remove();
+    vi.advanceTimersByTime(DWELL_THRESHOLD_MS);
+
+    expect(onSignal).toHaveBeenLastCalledWith({ type: 'cancelled', at: 2_500 });
+    expect(onSignal).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'elapsed' }));
+  });
+
+  it('cancels when the current viewport covers less than half the row before an update', () => {
+    const el = document.body.appendChild(document.createElement('div'));
+    const onSignal = vi.fn();
+    onVisible(el, { onSignal });
+    MockObserver.instances[0].trigger({ isIntersecting: true, intersectionRatio: 0.8 });
+    vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, -51, 100, 100));
+    vi.advanceTimersByTime(DWELL_THRESHOLD_MS);
+
+    expect(onSignal).toHaveBeenLastCalledWith({ type: 'cancelled', at: 2_500 });
+    expect(onSignal).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'elapsed' }));
   });
 
   it('does not start below the required intersection ratio', () => {
@@ -152,8 +230,8 @@ describe('onVisible', () => {
     expect(observer.elements).toEqual([elA, elB]);
 
     observer.trigger({ isIntersecting: true, intersectionRatio: DWELL_INTERSECTION_RATIO });
-    expect(signalA).toHaveBeenCalledWith({ type: 'started', at: 1_000 });
-    expect(signalB).toHaveBeenCalledWith({ type: 'started', at: 1_000 });
+    expect(signalA).toHaveBeenCalledWith({ type: 'started', at: 1_000, ratio: 0.5 });
+    expect(signalB).toHaveBeenCalledWith({ type: 'started', at: 1_000, ratio: 0.5 });
 
     // Destroying one card only unobserves that card — the observer survives.
     actionA.destroy(); // emits 'cancelled' for A (active dwell), by design.

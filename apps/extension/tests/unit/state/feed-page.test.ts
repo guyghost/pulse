@@ -747,6 +747,27 @@ describe('feed page state', () => {
     });
   });
 
+  it('ignores missing, cancelled, premature and below-threshold dwells in the default feed', () => {
+    const feed = createFeedStore();
+    const page = createFeedPageState(feed, makeController());
+    feed.setMissions(
+      ['missing', 'cancelled', 'early', 'obscured'].map((id) => makeMission({ id }))
+    );
+
+    page.handleMissionReadSignal('cancelled', { type: 'started', at: 0 });
+    page.handleMissionReadSignal('early', { type: 'started', at: 0 });
+    page.handleMissionReadSignal('obscured', { type: 'started', at: 0, ratio: 0.8 });
+    page.handleMissionReadSignal('cancelled', { type: 'cancelled', at: 900 });
+    page.handleMissionReadSignal('early', { type: 'elapsed', at: 1499 });
+    page.handleMissionReadSignal('missing', { type: 'elapsed', at: 1500 });
+    page.handleMissionReadSignal('cancelled', { type: 'elapsed', at: 1500 });
+    page.handleMissionReadSignal('obscured', { type: 'elapsed', at: 1500, ratio: 0.49 });
+
+    page.dispose(); // Flush any pending seen writes.
+    expect(page.seenIds).toEqual([]);
+    expect(feedDataMock.saveSeenIds).not.toHaveBeenCalled();
+  });
+
   it('persists default feed dwell only on completion and deduplicates explicit opens', () => {
     vi.useFakeTimers();
     try {
