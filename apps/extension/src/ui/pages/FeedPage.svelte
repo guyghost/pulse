@@ -540,7 +540,10 @@
       isOffline: page.isOffline,
       brokenConnectorCount: page.visibleCount ? brokenConnectors.length : 0,
       firstBrokenConnectorName: brokenConnectors[0]?.connectorName ?? null,
-      ...page.storyCounts,
+      // Incidents describe the cache before triage. Suggestions target the active segment.
+      visibleCount: page.visibleCount,
+      newCount: page.storyCounts.newCount,
+      highScoreCount: page.storyCounts.highScoreCount,
       alertEnabled: page.alertPreferences.enabled,
       alertScoreThreshold: page.alertPreferences.scoreThreshold,
       hasCompletedScan: controller.lastScanAt !== null,
@@ -572,11 +575,13 @@
   );
   const storyShownInHero = $derived(
     !feedIsColdLoading &&
-      hasVisibleFeedMissions &&
+      surfaceKind !== 'operationalStory' &&
       feedStory.primaryActionId !== 'recheck-sources' &&
-      (feedStory.severity === 'critical' ||
-        feedStory.severity === 'incident' ||
-        (showAdvancedControls && feedStory.primaryActionId === 'scroll-feed'))
+      (feedStory.severity === 'critical' || feedStory.severity === 'incident'
+        ? page.visibleCount > 0
+        : hasVisibleFeedMissions &&
+          showAdvancedControls &&
+          feedStory.primaryActionId === 'scroll-feed')
   );
 
   // Defer focus until any filter sheet or investigation drawer has closed.
@@ -741,7 +746,9 @@
       case 'offline-noop':
         return;
       case 'scroll-feed':
-        if (feedStory.statusLabel === 'À traiter' && page.storyCounts.newCount > 0) {
+        if (surfaceKind === 'emptyAllReviewed') {
+          page.setSegment('all');
+        } else if (feedStory.statusLabel === 'À traiter' && page.storyCounts.newCount > 0) {
           if (!page.showNewOnly) {
             page.toggleNewOnly();
           }

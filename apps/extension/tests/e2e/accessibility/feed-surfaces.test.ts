@@ -7,7 +7,9 @@ import {
   mockNoProfile,
   onboardingWelcomeHeading,
   seedSelectionFeed,
+  setFeedState,
   SIDE_PANEL,
+  toggleOffline,
 } from '../helpers';
 
 async function checkSurface(page: Page, selector = '.feed-page') {
@@ -31,13 +33,13 @@ async function checkSurface(page: Page, selector = '.feed-page') {
         nodes.map((node) => [node.target, node.failureSummary]),
       ]),
       small: small.map((el) => el.textContent),
-      scores: roots
+      forbiddenText: roots
         .map((root) => root.innerText)
         .join(' ')
-        .match(/%|\/100/g),
+        .match(/%|\/100|ignorées/gi),
     };
   }, selector);
-  expect(report).toEqual({ violations: [], small: [], scores: null });
+  expect(report).toEqual({ violations: [], small: [], forbiddenText: null });
 }
 
 test.beforeEach(async ({ page }) => {
@@ -129,6 +131,57 @@ for (const dark of [false, true]) {
     await expect(
       page.getByRole('button', { name: 'Vérifier les connexions des sources' })
     ).toBeVisible();
+  });
+}
+
+for (const incident of ['scan error', 'offline'] as const) {
+  const offline = incident === 'offline';
+  const trigger = (page: Page) =>
+    offline ? toggleOffline(page, true) : setFeedState(page, 'error');
+
+  test(`${incident} stays above the empty review segment when all missions are followed`, async ({
+    page,
+  }) => {
+    await seedSelectionFeed(page, 1);
+    await missionCards(page).first().click();
+    await page.getByRole('button', { name: 'Suivre', exact: true }).click();
+    const done = page.getByRole('heading', { name: 'Tu as tout examiné' });
+    await expect(done).toBeVisible();
+    await trigger(page);
+
+    const hero = page.getByTestId('operational-story-inline');
+    await expect(hero).toHaveAccessibleName(offline ? /Hors ligne/ : /Données en cache/);
+    const action = hero.getByRole('button', {
+      name: offline ? 'Voir la mission en cache' : 'Réessayer le scan',
+    });
+    await expect(action).toBeVisible();
+    await expect(done).toBeVisible();
+    await expect(hero.or(done)).toHaveText([
+      offline ? /Pulse affiche les données en cache/ : /Récupération interrompue/,
+      'Tu as tout examiné',
+    ]);
+    await checkSurface(page);
+    await (offline ? action : allMissionsToggle(page)).click();
+    await expect(allMissionsToggle(page)).toHaveAttribute('aria-selected', 'true');
+    await expect(missionCards(page)).toHaveCount(1);
+  });
+
+  test(`${incident} without cache replaces the list only once`, async ({ page }) => {
+    await page.addInitScript(() =>
+      sessionStorage.setItem('__missionpulse_dev_feed_state', 'empty')
+    );
+    await page.goto(SIDE_PANEL);
+    await expect(page.getByRole('heading', { name: 'Lance ton premier scan' })).toBeVisible();
+    await trigger(page);
+
+    const title = offline
+      ? 'Pulse affiche les données en cache'
+      : 'Impossible de récupérer les missions';
+    await expect(
+      page.getByTestId('feed-list-empty').getByRole('heading', { name: title })
+    ).toBeVisible();
+    await expect(page.getByTestId('operational-story-inline')).toHaveCount(0);
+    await expect(page.getByTestId('feed-list-empty')).toHaveCount(1);
   });
 }
 
