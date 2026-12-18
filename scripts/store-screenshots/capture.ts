@@ -394,7 +394,11 @@ const PRESERVE_NEW = `{
   };
 }`;
 
-async function openDockedPanel(extensionId: string, seedPage: Page): Promise<PanelDriver> {
+async function openDockedPanel(
+  extensionId: string,
+  seedPage: Page,
+  initialSeenIds?: string[]
+): Promise<PanelDriver> {
   const windowId = await seedPage.evaluate(async () => (await chrome.windows.getCurrent()).id);
   if (windowId === undefined) throw new Error('No Chrome window for the side panel.');
   await seedPage.evaluate((id) => {
@@ -436,8 +440,16 @@ async function openDockedPanel(extensionId: string, seedPage: Page): Promise<Pan
 
   const panel = await attachSidePanel(DEBUG_PORT, extensionId);
   await panel.send('Page.addScriptToEvaluateOnNewDocument', { source: PRESERVE_NEW });
-  await settle(panel);
-  await panel.send('Page.reload');
+  const panelUrl = await panel.evaluate<string>(`() => location.href`);
+  // Tear down the initial unpatched document before restoring seenMissionIds so no
+  // 1.5 s dwell timer from the first load can race and clear the "Nouveau" badges.
+  await panel.send('Page.navigate', { url: 'about:blank' });
+  if (initialSeenIds) {
+    await seedPage.evaluate(async (ids) => {
+      await chrome.runtime.sendMessage({ type: 'SAVE_SEEN_MISSIONS', payload: ids });
+    }, initialSeenIds);
+  }
+  await panel.send('Page.navigate', { url: panelUrl });
   await seedPage.close();
   await new Promise((resolve) => setTimeout(resolve, 600));
   await panel.waitForText('Navigation principale');
@@ -835,16 +847,14 @@ async function captureBatch(screens: ScreenSpec[], tracking: boolean): Promise<v
     await extensionPage.goto(`chrome-extension://${extensionId}/static/icons/icon-128.png`);
     await extensionPage.bringToFront();
     await seedExtension(extensionPage, serializeMissions(missions), catalogue.profile);
+    const initialSeenIds = tracking ? undefined : missions.slice(3).map((m) => m.id);
     if (tracking) await seedApplications(extensionPage, applications);
-    else
-      await extensionPage.evaluate(
-        async (ids) => {
-          await chrome.runtime.sendMessage({ type: 'SAVE_SEEN_MISSIONS', payload: ids });
-        },
-        missions.slice(3).map((m) => m.id)
-      );
+    else if (initialSeenIds)
+      await extensionPage.evaluate(async (ids) => {
+        await chrome.runtime.sendMessage({ type: 'SAVE_SEEN_MISSIONS', payload: ids });
+      }, initialSeenIds);
 
-    panel = await openDockedPanel(extensionId, extensionPage);
+    panel = await openDockedPanel(extensionId, extensionPage, initialSeenIds);
 
     await panel.send('Emulation.setScrollbarsHidden', { hidden: true });
     await panel.viewport(PANEL_TARGET_WIDTH, PANEL_CROP_HEIGHT, DEVICE_SCALE);
