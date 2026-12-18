@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Compose Chrome Web Store frames from the committed panel crops.
 
+Release 0.2.6 (``pnpm store-screenshots:final:026``) composes the Store and
+landing assets, then copies the same PNGs into both apps.
+
 Direction B (default, ``pnpm store-screenshots:final``) writes the approved
 1280×800 finals to ``docs/store-screenshots/0.2.5/final/``, plus ``board.png``.
 
@@ -28,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import shutil
 import sys
 from pathlib import Path
 
@@ -833,15 +837,168 @@ def compose_direction_a() -> int:
     return 0
 
 
+RELEASE = ROOT / "docs" / "store-screenshots" / "0.2.6"
+PREVIEW = RELEASE / "rc-0.2.6-final"
+FEED = "01b-feed-scrolled"
+DETAIL = "02-mission-detail"
+TRACKING = "06-suivi"
+PANEL_SIZE = (840, 1322)
+LANDING_PANELS = (FEED, DETAIL, "03-filters-settings", "04-alerts")
+
+# Crop bounds are logical CSS pixels, measured on the docked release panel.
+# The action row starts at 455.7. Leave air above it and skip the disclaimer.
+STORE_FRAMES = (
+    ("1-liste", "Chaque mission,\nune note de **A à F**.", FEED, 170, [(100, 428)]),
+    ("2-pourquoi", "Le score explique.\n**Tu décides**.", DETAIL, 244, [(197, 500)]),
+    ("3-suivre-ecarter-nouveau", "Repère les\n**nouvelles**,\npuis **Suivre**\nou **Écarter**.",
+     DETAIL, 259, [(197, 274), (445, 500)]),
+    ("4-resume-quotidien", "Chaque matin\nà 9 h, **le résumé**\nde tes missions.",
+     None, 343, []),
+    ("5-suivi-candidatures", "De la mission\nà la **candidature**.",
+     TRACKING, 286, [(200, 582)]),
+)
+
+
+def load_png(path: Path, size: tuple[int, int]) -> Image.Image:
+    with Image.open(path) as source:
+        if source.format != "PNG" or source.size != size:
+            raise ValueError(f"{path}: expected PNG {size}, got {source.format} {source.size}")
+        return source.convert("RGB")
+
+
+def place_tile(canvas: Image.Image, tile: Image.Image, xy: tuple[int, int], radius: int) -> None:
+    mask = rounded_mask(tile.size, radius)
+    composite_shadow(canvas, mask, xy, **DIRECTION_A_SHADOW)
+    canvas.paste(tile, xy, mask)
+
+
+def desktop_scene() -> Image.Image:
+    """Stage the unmodified Chrome popup and real 1× feed on the design desktop."""
+    popup = load_png(RELEASE / "notification.png", (360, 142))
+    feed = load_png(RELEASE / "panel-1x" / f"{FEED}.png", LOGICAL_PANEL)
+    scene = Image.new("RGBA", (WIDTH, HEIGHT))
+    draw = ImageDraw.Draw(scene)
+    for y in range(756):
+        color = tuple(round(a + (b-a)*y/755) for a, b in zip((238, 242, 247), (217, 225, 236)))
+        draw.line((0, y, WIDTH, y), fill=color)
+    draw.rectangle((0, 756, WIDTH, HEIGHT), fill="#F6F8FB")
+    draw.line((0, 756, WIDTH, 756), fill="#D6DBE3")
+    # The clock uses the alarm time checked by captureDigest, not the host clock.
+    draw.text((1260, 778), "fr     09:00", anchor="rm", fill="#3C4654", font=inter(14, 500))
+    place_tile(scene, feed, (860, 47), 12)
+    place_tile(scene, popup, (478, 602), 0)
+    return scene.convert("RGB")
+
+
+def magnify(panel: Image.Image, bands: list[tuple[int, int]]) -> Image.Image:
+    parts = []
+    for top, bottom in bands:
+        if not 0 <= top < bottom <= LOGICAL_PANEL[1]:
+            raise ValueError(f"Invalid panel band: {top}..{bottom}")
+        part = panel.crop((0, top * 2, panel.width, bottom * 2))
+        parts.append(part.resize((496, round((bottom-top)*1.18)), Image.Resampling.LANCZOS))
+    if len(parts) == 1:
+        return parts[0]
+    row, actions = parts
+    gap = 14
+    tile = Image.new("RGB", (496, row.height + gap + actions.height), row.getpixel((250, 4)))
+    # Continue the selected row's native left rule across the separator.
+    tile.paste(row.crop((0, row.height-1, 496, row.height)).resize((496, gap)), (0, row.height))
+    tile.paste(row)
+    tile.paste(actions, (0, row.height + gap))
+    y = row.height + gap // 2
+    ImageDraw.Draw(tile).line((16, y, 480, y), fill="#D6DBE3", width=2)
+    return tile
+
+
+def store_frame(title: str, panel: Image.Image | None, scene: Image.Image,
+                y: int, bands: list[tuple[int, int]]) -> Image.Image:
+    canvas = Image.new("RGBA", (WIDTH, HEIGHT), BG)
+    draw = ImageDraw.Draw(canvas)
+    draw.rectangle((0, 0, 470, HEIGHT), fill="#E6ECF4")
+    if panel is None:
+        desktop = scene.crop((380, 0, 1280, 800)).resize((648, 576), Image.Resampling.LANCZOS)
+        place_tile(canvas, desktop, (40, 112), 12)
+        lens = scene.crop((460, 591, 856, 756)).resize((475, 198), Image.Resampling.LANCZOS)
+        x = 236
+    else:
+        # Keep the 661 px viewport top-aligned, without stretching it to 800 px.
+        place_tile(canvas, panel.resize((378, 595), Image.Resampling.LANCZOS), (90, 40), 12)
+        lens = magnify(panel, bands)
+        x = 240
+    if y + lens.height > 750 or x + lens.width > 740:
+        raise ValueError(f"Lens outside safe area for {title}")
+    place_tile(canvas, lens, (x, y), 14)
+    draw.rounded_rectangle((x, y, x + lens.width - 1, y + lens.height - 1),
+                           radius=14, outline="#0A56C9", width=2)
+    fonts = (inter(50, 400), inter(50, 700))
+    for index, line in enumerate(title.splitlines()):
+        left = 800
+        for text, bold in markup_runs(line):
+            font = fonts[bold]
+            draw.text((left, 388 + index * 61), text, font=font, fill="#152242", anchor="ls")
+            left += font.getlength(text)
+        if left > 1230:
+            raise ValueError(f"Caption overflow: {line}")
+    draw.text(NOTE_POS, NOTE, font=inter(13, 400), fill=MUTED, anchor="ls")
+    return canvas.convert("RGB")
+
+
+def tracking_half(name: str, height: int) -> Image.Image:
+    # Each crop stops in the gap between real cards. Put the continuation
+    # separator in the extra canvas space, outside the screenshot content.
+    path = RELEASE / "panel-2x" / f"06-suivi-{name}.png"
+    source = Image.open(path).convert("RGB")
+    if source.width != 840 or not 1500 <= source.height <= height - 60:
+        raise ValueError(f"Unexpected tracking crop {path}: {source.size}")
+    result = Image.new("RGB", (840, height), source.getpixel((0, 0)))
+    top = name == "dossier"
+    result.paste(source, (0, 0 if top else height - source.height))
+    draw = ImageDraw.Draw(result)
+    y = height - 64 if top else 54
+    for start in range(48, 350, 34):
+        for x in (start, 840-start-20):
+            draw.line((x, y, x+20, y), fill="#A4AEBA", width=2)
+    for x in (392, 420, 448):
+        draw.ellipse((x-6, y-6, x+6, y+6), fill="#939EAC")
+    return result
+
+
+def compose_release() -> int:
+    panels = {name: load_png(RELEASE / "panel-2x" / f"{name}.png", PANEL_SIZE)
+              for name in (*LANDING_PANELS, TRACKING)}
+    landing = {name: panels[name] for name in LANDING_PANELS}
+    landing["suivi-candidatures-dossier"] = tracking_half("dossier", 1800)
+    landing["suivi-candidatures-avancement"] = tracking_half("avancement", 1806)
+    scene = desktop_scene()
+    store = {f"screenshot-{name}": store_frame(title, panels.get(panel), scene, y, bands)
+             for name, title, panel, y, bands in STORE_FRAMES}
+    scene.save(RELEASE / "notification-scene.png")
+    for group, assets, destination in (
+        ("site", landing, ROOT / "apps/landing/static/captures"),
+        ("store", store, ROOT / "apps/extension/store-assets"),
+    ):
+        directory = PREVIEW / group
+        directory.mkdir(parents=True, exist_ok=True)
+        for name, image in assets.items():
+            path = directory / f"{name}.png"
+            image.save(path)
+            shutil.copyfile(path, destination / path.name)
+            print(f"{group}/{path.name} {image.width}×{image.height}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Compose Chrome Web Store frames from panel crops.")
     parser.add_argument(
         "--direction",
-        choices=("a", "b"),
+        choices=("a", "b", "026"),
         default="b",
-        help="A draws the loupe callout. B draws the approved caption-left finals (default).",
+        help="026 refreshes the 0.2.6 Store and landing. A draws the loupe callout. B draws the approved caption-left finals (default).",
     )
     args = parser.parse_args(argv)
+    if args.direction == "026":
+        return compose_release()
     if args.direction == "a":
         return compose_direction_a()
     return compose_direction_b()

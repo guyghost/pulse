@@ -207,13 +207,16 @@ injecte pas encore toutes depuis `apps/landing/supabase/config.toml`.
 
 ```
 apps/extension/store-assets/
-├── screenshot-1-feed.png       # 1280×800 — Feed avec missions scorées
-├── screenshot-2-tjm.png        # 1280×800 — Dashboard TJM
-├── screenshot-3-privacy.png    # 1280×800 — Architecture local-first
-├── promo-tile-440x280.png      # 440×280 — Tile promotionnelle
-├── marquee-1400x560.png        # 1400×560 — Marquee promotionnelle
-└── *.svg                       # Sources éditables
+├── screenshot-1-liste.png
+├── screenshot-2-pourquoi.png
+├── screenshot-3-suivre-ecarter-nouveau.png
+├── screenshot-4-resume-quotidien.png
+├── screenshot-5-suivi-candidatures.png
+├── promo-tile-440x280.png
+└── marquee-1400x560.png
 ```
+
+[Régénérer les captures 0.2.6 du Store et du site](./docs/store-screenshots/0.2.6/README.md).
 
 ### Description courte (132 car.)
 

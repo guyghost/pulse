@@ -112,14 +112,18 @@ aligné avec le build 0.2.5 :
 
 ## Assets Chrome Web Store
 
-| Asset                  | Fichier                                 | Taille   |
-| ---------------------- | --------------------------------------- | -------- |
-| Screenshot 1 — Feed    | `store-assets/screenshot-1-feed.png`    | 1280×800 |
-| Screenshot 2 — TJM     | `store-assets/screenshot-2-tjm.png`     | 1280×800 |
-| Screenshot 3 — Privacy | `store-assets/screenshot-3-privacy.png` | 1280×800 |
-| Promo tile             | `store-assets/promo-tile-440x280.png`   | 440×280  |
-| Marquee promotionnelle | `store-assets/marquee-1400x560.png`     | 1400×560 |
-| Icône 128px            | `static/icons/icon-128.png`             | 128×128  |
+Les cinq captures proviennent du [build candidat 0.2.6](./store-screenshots/0.2.6/README.md) et utilisent des données d’exemple.
+
+| Asset                                                | Fichier                                                | Taille   |
+| ---------------------------------------------------- | ------------------------------------------------------ | -------- |
+| Capture 1 — Liste                                    | `store-assets/screenshot-1-liste.png`                  | 1280×800 |
+| Capture 2 — Pourquoi A ?                             | `store-assets/screenshot-2-pourquoi.png`               | 1280×800 |
+| Capture 3 — Suivre et écarter les nouvelles missions | `store-assets/screenshot-3-suivre-ecarter-nouveau.png` | 1280×800 |
+| Capture 4 — Résumé quotidien                         | `store-assets/screenshot-4-resume-quotidien.png`       | 1280×800 |
+| Capture 5 — Suivi des candidatures                   | `store-assets/screenshot-5-suivi-candidatures.png`     | 1280×800 |
+| Promo tile                                           | `store-assets/promo-tile-440x280.png`                  | 440×280  |
+| Marquee promotionnelle                               | `store-assets/marquee-1400x560.png`                    | 1400×560 |
+| Icône 128px                                          | `static/icons/icon-128.png`                            | 128×128  |
 
 ---
 
