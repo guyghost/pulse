@@ -477,7 +477,6 @@ export function createFeedPageState(
   const favoriteCount = $derived(Object.keys(favorites).length);
   const hiddenCount = $derived(Object.keys(hidden).length);
   const isOffline = $derived(connection.status === 'offline');
-  const heroCompact = $derived(totalMissions > 0);
   const profileImpactItems = $derived(buildProfileImpactItems(toProfileImpactInput(profile)));
   const profileImpactSimulation = $derived(buildProfileImpactSimulation(profileImpactItems));
   const missingProfileItems = $derived(
@@ -485,18 +484,21 @@ export function createFeedPageState(
   );
   const profileNeedsCompletion = $derived(missingProfileItems.length > 0);
 
-  const filterActive = $derived(
-    searchQuery.trim().length > 0 ||
-      selectedSource !== null ||
-      selectedRemote !== null ||
-      selectedCategory !== null ||
-      selectedStacks.length > 0 ||
-      selectedSeniority !== null ||
-      selectedScoreBucket !== null ||
-      selectedTjmMin !== null ||
-      decisionPreset !== null ||
-      showNewOnly
+  const activeFilterCount = $derived(
+    [
+      selectedSource,
+      selectedRemote,
+      selectedCategory,
+      selectedSeniority,
+      selectedScoreBucket,
+      selectedTjmMin,
+      decisionPreset,
+    ].filter((value) => value !== null).length +
+      selectedStacks.length +
+      Number(showNewOnly) +
+      Number(showFavoritesOnly)
   );
+  const filterActive = $derived(searchQuery.trim().length > 0 || activeFilterCount > 0);
   const showFilters = $derived(filterSheetState.value === 'open');
   const filterSheetDraft = $derived(
     filterSheetState.value === 'open' ? filterSheetState.filters : null
@@ -802,13 +804,7 @@ export function createFeedPageState(
   const dashboardSummary = $derived(feedAggregates.dashboardSummary);
   const insightSummary = $derived(feedAggregates.insightSummary);
 
-  const canSaveCurrentView = $derived(
-    filterActive ||
-      searchQuery.trim().length > 0 ||
-      sortBy !== 'score' ||
-      showFavoritesOnly ||
-      showHidden
-  );
+  const canSaveCurrentView = $derived(filterActive || sortBy !== 'score' || showHidden);
 
   const savedViewLimitReached = $derived(
     savedViews.length + pendingViewDeletes.size >= MAX_SAVED_VIEWS
@@ -865,7 +861,7 @@ export function createFeedPageState(
       return [];
     }
     const idSet = new Set(comparisonMissionIds);
-    return (missions ?? []).filter((m) => idSet.has(m.id));
+    return allMissions.filter((m) => idSet.has(m.id));
   });
 
   const visibleCount = $derived(displayMissions.length);
@@ -1048,7 +1044,7 @@ export function createFeedPageState(
   }
 
   function handleCopyLink(_id: string): void {
-    // Copy handled in MissionCard, callback for future analytics
+    // Copy handled in MissionInvestigationDrawer, callback for future analytics
   }
 
   let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1195,6 +1191,9 @@ export function createFeedPageState(
     const transition = transitionFeedFilterSheet(filterSheetState, event);
     filterSheetState = transition.state;
     if (transition.command.type === 'SYNC_FILTERS') {
+      if (event.type === 'RESET_FILTERS') {
+        showFavoritesOnly = false;
+      }
       applyFilterDraft(transition.command.filters);
     }
   }
@@ -1229,6 +1228,7 @@ export function createFeedPageState(
     selectedTjmMin = null;
     decisionPreset = null;
     showNewOnly = false;
+    showFavoritesOnly = false;
     dismissFilterSheet('button');
     exitStableNewQueue();
   }
@@ -1925,8 +1925,8 @@ export function createFeedPageState(
     get isOffline() {
       return isOffline;
     },
-    get heroCompact() {
-      return heroCompact;
+    get activeFilterCount() {
+      return activeFilterCount;
     },
     get filterActive() {
       return filterActive;

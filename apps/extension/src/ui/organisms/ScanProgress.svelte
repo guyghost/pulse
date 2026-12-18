@@ -50,7 +50,7 @@
 
   function statusTone(state: ConnectorState): string {
     if (state === 'done') {
-      return 'border-accent-green/20 bg-accent-green/10 text-accent-green';
+      return 'border-accent-green/20 bg-accent-green/10 text-[var(--color-grade-a-ink)]';
     }
     if (state === 'error') {
       return 'border-status-red/20 bg-status-red/10 text-status-red-text';
@@ -102,7 +102,9 @@
         </div>
         <div class="rounded-lg bg-page-canvas px-2 py-1.5">
           <p class="eyebrow">Terminés</p>
-          <p class="mt-0.5 text-meta font-semibold tabular-nums text-accent-green">{doneCount}</p>
+          <p class="mt-0.5 text-meta font-semibold tabular-nums text-[var(--color-grade-a-ink)]">
+            {doneCount}
+          </p>
         </div>
         <div class="rounded-lg bg-page-canvas px-2 py-1.5">
           <p class="eyebrow">Erreurs</p>

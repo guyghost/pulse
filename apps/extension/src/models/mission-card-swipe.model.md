@@ -1,3 +1,5 @@
+> **Historique 0.2.5** — Le lot 2 de la 0.2.6 supprime ce geste. Favori et Masquer restent accessibles dans la fiche de mission.
+
 # Mission Card Swipe — Model
 
 > Source de vérité pour le geste de balayage horizontal sur les cartes du feed

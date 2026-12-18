@@ -293,7 +293,7 @@
               <span
                 class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-micro font-medium
                   {connectedCount === totalSources
-                  ? 'bg-accent-green/10 text-accent-green'
+                  ? 'bg-accent-green/10 text-[var(--color-grade-a-ink)]'
                   : connectedCount > 0
                     ? 'bg-blueprint-blue/8 text-blueprint-blue'
                     : 'bg-subtle-gray text-text-muted'}"
@@ -409,7 +409,7 @@
                   </span>
                 {/if}
                 {#if snap?.lastSuccessAt}
-                  <span class="text-accent-green">
+                  <span class="text-[var(--color-grade-a-ink)]">
                     Succès {getRelativeTime(snap.lastSuccessAt)}
                   </span>
                 {/if}
@@ -445,7 +445,7 @@
                       : diagnosis.severity === 'attention'
                         ? 'text-status-orange-text'
                         : diagnosis.severity === 'success'
-                          ? 'text-accent-green'
+                          ? 'text-[var(--color-grade-a-ink)]'
                           : 'text-text-subtle'}"
                   >
                     {diagnosis.statusLabel}
@@ -466,7 +466,7 @@
                     ? 'bg-status-red/10 text-status-red-text'
                     : healthStatus === 'degraded'
                       ? 'bg-status-yellow/20 text-status-orange-text'
-                      : 'bg-accent-green/10 text-accent-green'}"
+                      : 'bg-accent-green/10 text-[var(--color-grade-a-ink)]'}"
                 >
                   {getHealthLabel(snap)}
                 </span>
@@ -480,7 +480,7 @@
                   <span class="animate-spin"><Icon name="loader" size={11} /></span>
                 </span>
               {:else if source.sessionStatus === 'connected'}
-                <span class="flex items-center gap-1.5 text-micro text-accent-green">
+                <span class="flex items-center gap-1.5 text-micro text-[var(--color-grade-a-ink)]">
                   <span class="inline-block h-1.5 w-1.5 rounded-full bg-accent-green"></span>
                   Connecté
                 </span>

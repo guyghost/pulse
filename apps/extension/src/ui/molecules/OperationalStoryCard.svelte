@@ -66,7 +66,7 @@
 
   const iconClass = $derived(
     severity === 'success'
-      ? 'bg-accent-green/10 text-accent-green'
+      ? 'bg-accent-green/10 text-[var(--color-grade-a-ink)]'
       : severity === 'attention'
         ? 'bg-status-yellow/15 text-status-orange-text'
         : severity === 'incident'
@@ -91,7 +91,7 @@
   // contrast stays ≥3:1 on the white hero surface.
   const inlineIconClass = $derived(
     severity === 'success'
-      ? 'text-accent-green'
+      ? 'text-[var(--color-grade-a-ink)]'
       : severity === 'attention' || severity === 'incident'
         ? 'text-status-orange-text'
         : severity === 'critical'

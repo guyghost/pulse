@@ -705,18 +705,10 @@ describe('MissionCard — accessibilité clavier (couche 3)', () => {
     document.body.innerHTML = '';
   });
 
-  const swipeCallbacks = { onToggleFavorite: vi.fn(), onHide: vi.fn() };
-
-  it('ne rend aucun chevron décoratif de swipe, même quand le geste est actif', async () => {
-    const target = mountCard(swipeCallbacks);
-    await tick();
-
-    const chevrons = target.querySelectorAll('span.pointer-events-none.group-hover\\:opacity-60');
-    expect(chevrons.length).toBe(0);
-  });
+  const triageCallbacks = { onToggleFavorite: vi.fn(), onHide: vi.fn() };
 
   it('ouvre le tooltip du comparateur au focus clavier et le referme au blur', async () => {
-    const target = mountCard({ ...swipeCallbacks, onToggleCompare: vi.fn() });
+    const target = mountCard({ ...triageCallbacks, onToggleCompare: vi.fn() });
     await tick();
 
     const compare = target.querySelector(
@@ -739,7 +731,7 @@ describe('MissionCard — accessibilité clavier (couche 3)', () => {
   });
 
   it('referme le tooltip avec Escape sans déplacer le focus (WCAG 1.4.13)', async () => {
-    const target = mountCard({ ...swipeCallbacks, onToggleCompare: vi.fn() });
+    const target = mountCard({ ...triageCallbacks, onToggleCompare: vi.fn() });
     await tick();
 
     const compare = target.querySelector(
@@ -760,7 +752,7 @@ describe('MissionCard — accessibilité clavier (couche 3)', () => {
   it('garde le bouton comparateur focalisable et inactif quand la limite est atteinte', async () => {
     const onToggleCompare = vi.fn();
     const target = mountCard({
-      ...swipeCallbacks,
+      ...triageCallbacks,
       onToggleCompare,
       compareDisabled: true,
     });
@@ -893,7 +885,7 @@ describe('MissionCard — accessibilité clavier (couche 3)', () => {
   });
 
   it('n’introduit aucun tabindex positif', async () => {
-    const target = mountCard(swipeCallbacks);
+    const target = mountCard(triageCallbacks);
     await tick();
 
     const tabindexes = Array.from(target.querySelectorAll('[tabindex]')).map((element) =>

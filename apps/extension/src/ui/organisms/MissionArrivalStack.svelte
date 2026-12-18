@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { panelText, panelTitle } from '$lib/core/panel/panel-row';
   import { tick } from 'svelte';
   import { fly } from 'svelte/transition';
   import { quartOut } from 'svelte/easing';
@@ -10,6 +11,7 @@
 
   const {
     count,
+    comparisonHeight = 0,
     missions = [],
     state: stackState = 'collapsed',
     visible = true,
@@ -20,6 +22,7 @@
     onRefresh,
   }: {
     count: number;
+    comparisonHeight?: number;
     missions?: Mission[];
     state?: ArrivalStackState;
     visible?: boolean;
@@ -89,7 +92,8 @@
 
 {#if visible}
   <aside
-    class="mission-arrival-stack fixed inset-x-4 bottom-4 z-40 mx-auto max-w-lg"
+    class="mission-arrival-stack fixed inset-x-4 z-40 mx-auto max-w-lg"
+    style:--comparison-height="{comparisonHeight}px"
     data-testid="mission-arrival-stack"
     aria-label="Nouvelles missions en attente"
   >
@@ -135,10 +139,12 @@
                   <div class="flex items-start justify-between gap-3">
                     <div class="min-w-0">
                       <p class="truncate text-body-lg font-medium text-text-primary">
-                        {mission.title}
+                        {panelTitle(mission.title)}
                       </p>
                       <p class="mt-1 truncate text-meta text-text-subtle">
-                        {mission.client ?? mission.source} · {remoteLabel(mission.remote)}
+                        {panelText(mission.client ?? '') || mission.source} · {remoteLabel(
+                          mission.remote
+                        )}
                       </p>
                     </div>
                     {#if mission.tjm !== null}
@@ -231,6 +237,10 @@
 {/if}
 
 <style>
+  .mission-arrival-stack {
+    bottom: calc(34px + var(--comparison-height, 0px) + 14px);
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .mission-arrival-stack,
     .mission-arrival-stack * {

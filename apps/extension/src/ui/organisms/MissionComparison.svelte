@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { panelText, panelTitle } from '$lib/core/panel/panel-row';
   import type { Mission } from '$lib/core/types/mission';
   import { getMissionGrade, getMissionScore } from '$lib/core/scoring/mission-grade';
   import { formatTJM } from '$lib/core/utils/format';
@@ -79,7 +80,7 @@
   );
 
   const recommendationTitle = $derived(
-    recommendedMission ? `Priorité: ${recommendedMission.title}` : 'Comparaison prête'
+    recommendedMission ? `Priorité: ${panelTitle(recommendedMission.title)}` : 'Comparaison prête'
   );
 
   const recommendationDescription = $derived.by(() => {
@@ -88,7 +89,7 @@
     }
 
     if (recommendedGrade !== null && recommendedGrade !== runnerUpGrade) {
-      return `${recommendedMission.title} obtient une meilleure note que la suivante. La prochaine action est d’ouvrir cette mission ou de la mettre en suivi.`;
+      return `${panelTitle(recommendedMission.title)} obtient une meilleure note que la suivante. La prochaine action est d’ouvrir cette mission ou de la mettre en suivi.`;
     }
 
     if (scoreGap > 0) {
@@ -134,7 +135,7 @@
       },
       onRejected: onClose,
     }}
-    class="fixed inset-0 z-50 flex items-end justify-center bg-black/60"
+    class="panel-026-typography fixed inset-0 z-50 flex items-end justify-center bg-black/60"
   >
     <div
       bind:this={dialogElement}
@@ -215,7 +216,7 @@
               rel="noopener"
               class="text-meta font-semibold text-blueprint-blue hover:underline line-clamp-2"
             >
-              {mission.title}
+              {panelTitle(mission.title)}
             </a>
           </div>
         {/each}
@@ -237,7 +238,7 @@
               <span
                 class="inline-flex rounded-full bg-blueprint-blue/10 px-1.5 py-0.5 text-micro text-blueprint-blue-on-tint"
               >
-                {tech}
+                {panelText(tech) || '—'}
               </span>
             {/each}
             {#if mission.stack.length > 5}
@@ -260,7 +261,7 @@
                 ? 'bg-blueprint-blue/5 -mx-2 px-4'
                 : ''}"
             >
-              {field.render(mission)}
+              {panelText(field.render(mission)) || '—'}
             </div>
           {/each}
         </div>
@@ -302,7 +303,7 @@
                     ? 'bg-blueprint-blue/5 -mx-2 px-4'
                     : ''}"
                 >
-                  {field.render(mission)}
+                  {panelText(field.render(mission)) || '—'}
                 </div>
               {/each}
             </div>

@@ -23,7 +23,6 @@
   import type { PitchCopyStatus } from '$lib/state/pitch-copy.svelte';
   import { createClock } from '$lib/state/clock.svelte';
   import { onVisible as onVisibleAction } from '../actions/on-visible';
-  import { swipe } from '../actions/swipe';
   import Tooltip, { type TooltipTriggerState } from '../atoms/Tooltip.svelte';
 
   const {
@@ -107,14 +106,6 @@
   // source in the header badge.
   let expanded = $state(false);
   let scoreDetailsOpen = $state(false);
-
-  // Swipe-to-triage (models/mission-card-swipe.model.md): presentation
-  // shortcut over the existing favorite/hide callbacks — never a new workflow.
-  const swipeParams = $derived({
-    onSwipeRight: () => onToggleFavorite?.(),
-    onSwipeLeft: () => onHide?.(),
-    enabled: Boolean(onToggleFavorite) && Boolean(onHide) && !isCompared,
-  });
 
   const seniorityLabels: Record<string, string> = {
     junior: 'Junior (0-2 ans)',
@@ -321,7 +312,6 @@
 </script>
 
 <article
-  use:swipe={swipeParams}
   use:onVisibleAction={{
     disabled: isSeen,
     onSignal: (signal) => {
@@ -515,7 +505,7 @@
         <span class="text-text-muted" aria-hidden="true">•</span>
       {/if}
       <span
-        class="inline-flex items-center gap-1 rounded-full bg-accent-green/10 py-0.5 pl-1.5 pr-2 text-micro font-medium text-accent-green"
+        class="inline-flex items-center gap-1 rounded-full bg-accent-green/10 py-0.5 pl-1.5 pr-2 text-micro font-medium text-[var(--color-grade-a-ink)]"
         data-testid="velocity-badge"
       >
         <span class="h-1.5 w-1.5 rounded-full bg-accent-green" aria-hidden="true"></span>
@@ -865,7 +855,7 @@
                   : 'sparkles'}
               size={13}
               class={copyPitchStatus === 'copied'
-                ? 'text-accent-green'
+                ? 'text-[var(--color-grade-a-ink)]'
                 : copyPitchStatus === 'error'
                   ? 'text-status-red-text'
                   : ''}

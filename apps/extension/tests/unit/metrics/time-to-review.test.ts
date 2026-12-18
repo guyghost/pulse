@@ -140,6 +140,8 @@ describe('computeTimeToReview', () => {
     expect(result.p50.value).toBe(6);
     expect(result.p95.value).toBeCloseTo(11.4, 10);
     expect(result.unviewed.value).toBeCloseTo(0.25, 10);
+    expect(result.unviewedCount).toBe(1);
+    expect(result.totalCount).toBe(4);
   });
 
   it('excludes invalid events: future capture, negative delay, orphan journal', () => {
@@ -216,6 +218,24 @@ describe('computeTimeToReview', () => {
 
     expect(result.unviewed.value).toBeCloseTo(0.5, 10);
     expect(result.unviewed.delta).toBeCloseTo(0.5, 10);
+  });
+
+  it('exposes the change in unviewed mission count versus the previous period', () => {
+    const events = [
+      event('a', '2026-09-01T08:00:00Z', null), // courante : non vue
+      event('b', '2026-09-02T08:00:00Z', null), // courante : non vue
+      event('c', '2026-09-03T08:00:00Z', '2026-09-03T10:00:00Z'), // courante : vue
+      event('d', '2026-07-20T08:00:00Z', '2026-07-20T09:00:00Z'), // N-1 : vue
+      event('e', '2026-07-21T08:00:00Z', null), // N-1 : non vue
+    ];
+
+    const result = computeTimeToReview(events, NOW);
+
+    expect(result.unviewedCount).toBe(2);
+    expect(result.unviewedCountDelta).toBe(1);
+
+    const noPrevious = computeTimeToReview([event('cur', '2026-09-01T08:00:00Z', null)], NOW);
+    expect(noPrevious.unviewedCountDelta).toBeNull();
   });
 
   it('respects invariant p50 ≤ p95 on the same population', () => {

@@ -20,7 +20,7 @@
   data-testid="inbox-zero-completion"
 >
   <div
-    class="flex h-12 w-12 items-center justify-center rounded-full bg-accent-green/12 text-accent-green"
+    class="flex h-12 w-12 items-center justify-center rounded-full bg-accent-green/12 text-[var(--color-grade-a-ink)]"
     aria-hidden="true"
   >
     <Icon name="check-circle" size={24} />

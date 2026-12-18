@@ -19,21 +19,13 @@ Card opérationnelle affichée en haut du feed (slot hero). Réagit aux états d
 feed : erreurs, offline, sources cassées, nouvelles missions, prioritaires,
 empty states. **Jamais** un widget permanent — c'est un call-to-action contextuel.
 
-### Projection visuelle — gating par sévérité (2026 restructuration content-first)
+### Projection visuelle du lot 2 de la 0.2.6
 
-La story card ne s'affiche **que si la sévérité projetée nécessite une action** :
-
-| Sévérités projetées                            | Strip rendu ? | Justification                                                      |
-| ---------------------------------------------- | ------------- | ------------------------------------------------------------------ |
-| `critical`, `incident`, `attention`            | **Oui**       | Une action est requise : la story a sa place en tête du feed       |
-| `success`, `neutral` (états calmes, feed prêt) | **Non**       | Le contenu (missions) parle ; le compte vit dans l'en-tête compact |
-
-Le gating vit dans `FeedPage.svelte` (`feedStoryNeedsAttention`, dérivé pur de
-`feedStory.severity`, puis `storyShownInHero` qui exige aussi des missions
-visibles). `buildFeedStory()` continue de projeter **tous** les états — c'est
-la couche présentation qui filtre les états calmes **et** déplace les empty
-vers la liste. Le hero compact porte le compte de missions (`visibleCount`)
-inline : pas de strip redondant pour dire « tout va bien ».
+Avec des missions visibles, `storyShownInHero` affiche les incidents et les
+erreurs critiques sous la barre d’outils. Les suggestions de tri sont accessibles
+dans les détails opérationnels, repliés à l’ouverture. La liste commence donc
+directement sous la barre en état nominal. Sans mission, la liste prend en
+charge les états vides fournis par `buildFeedStory()`.
 
 ### Une seule surface d'attention connecteurs
 
@@ -47,14 +39,9 @@ depuis la story. Le `ConnectorAlertBar` ne rend que lorsqu'un signal de
 précédence supérieure (erreur, offline) masque le signal connecteur : il porte
 alors une information distincte, pas une duplication.
 
-Invariant de couplage rendu : `storyCoversConnectors` n'est vrai **que si la
-story inline est effectivement rendue**, c'est-à-dire quand le bloc hero-content
-est actif (`heroCompact` OU contrôles avancés OU chrome busy OU résumé de scan)
-**et** que des missions restent visibles. La story inline ne vit que dans ce
-bloc ; avec **0 mission**, l'empty opérationnel est rendu **une seule fois**
-dans la liste (`emptyStory` / `resolveFeedEmptySurface`) et le
-`ConnectorAlertBar` redevient la surface canonique connecteurs — une source
-cassée ne doit **jamais** produire zéro avertissement visible.
+Quand la liste est vide, `ConnectorAlertBar` permet de vérifier chaque source
+en panne. Si ce bandeau porte déjà le diagnostic principal, la liste masque
+la carte vide redondante via `resolveFeedEmptySurface`.
 
 ### Une seule surface empty
 

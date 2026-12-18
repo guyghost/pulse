@@ -48,7 +48,7 @@
 
   const iconClass = $derived(
     severity === 'success'
-      ? 'bg-accent-green/10 text-accent-green'
+      ? 'bg-accent-green/10 text-[var(--color-grade-a-ink)]'
       : severity === 'attention'
         ? 'bg-status-yellow/15 text-status-orange-text'
         : severity === 'incident'

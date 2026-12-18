@@ -9,7 +9,7 @@ interface NavigationSurface {
 }
 
 const SURFACE_SPECS: Record<ExtensionTabId, NavigationSurface> = {
-  feed: { ariaLabel: 'Missions', heading: /Feed de missions/, testId: 'feed-scroll-container' },
+  feed: { ariaLabel: 'Missions', heading: /^Missions$/, testId: 'feed-scroll-container' },
   profile: {
     ariaLabel: 'Profil',
     heading: /Votre profil MissionPulse|Bonjour /,

@@ -452,7 +452,7 @@ test.describe('Connector Resilience', () => {
     await expect(page.getByText(uniqueMissionTitle, { exact: true }).first()).toBeVisible({
       timeout: 5000,
     });
-    await expect(page.getByText('Collecte...', { exact: true })).not.toBeVisible({
+    await expect(page.getByText('Scan en cours…', { exact: true })).not.toBeVisible({
       timeout: 5000,
     });
   });

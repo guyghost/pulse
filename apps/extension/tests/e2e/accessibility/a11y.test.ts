@@ -11,7 +11,8 @@ import {
   fillPreferencesStep,
   fillSkillsStep,
   hideButton,
-  expandMission,
+  openMissionDetails,
+  openMissionMenu,
   onboardingWelcomeHeading,
   openOperationalDetails,
   injectMissions,
@@ -104,45 +105,29 @@ test.describe('Accessibility', () => {
     const firstCard = cards.first();
     await expect(firstCard).not.toHaveAttribute('tabindex', /.+/);
 
-    const detailsButton = firstCard.getByRole('button', {
-      name: /Afficher les détails de la mission/,
-    });
+    const detailsButton = firstCard.getByRole('button');
     await detailsButton.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(cards.nth(1).getByRole('button')).toBeFocused();
+    await page.keyboard.press('ArrowUp');
     await expect(detailsButton).toBeFocused();
     await page.keyboard.press('Enter');
-
-    await expect(
-      firstCard.getByRole('button', { name: /Masquer les détails de la mission/ })
-    ).toHaveAttribute('aria-expanded', 'true');
-    await expect(firstCard.getByRole('region', { name: /Détails de la mission/ })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Investigation mission' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(detailsButton).toBeFocused();
   });
 
   test('ARIA labels on action buttons', async ({ page }) => {
     await injectMissions(page, 3);
     await waitForMissions(page, 3, 5000);
 
-    // Check aria-labels on action buttons
-    const firstCard = missionCards(page).first();
-    const favoriteBtn = favoriteButton(firstCard);
-    await expect(favoriteBtn).toBeVisible();
-
-    // The remaining actions sit behind the card's quiet disclosure.
-    await expandMission(firstCard);
-    const hideBtn = hideButton(firstCard);
-    await expect(hideBtn).toBeVisible();
-
-    const copyBtn = copyLinkButton(firstCard);
-    await expect(copyBtn).toBeVisible();
-
-    const openBtn = openMissionButton(firstCard);
-    await expect(openBtn).toBeVisible();
-
-    await expect(favoriteBtn).toHaveAttribute('aria-label', 'Ajouter la mission aux favoris');
-    await expect(hideBtn).toHaveAttribute('aria-label', 'Masquer la mission');
-    await expect(copyBtn).toHaveAttribute('aria-label', 'Copier le lien de la mission');
-    await expect(openBtn).toHaveAttribute(
-      'aria-label',
-      'Ouvrir la mission sur la plateforme source'
+    const dialog = await openMissionDetails(missionCards(page).first());
+    await expect(favoriteButton(dialog)).toHaveAttribute('aria-pressed', 'false');
+    await expect(copyLinkButton(dialog)).toHaveAccessibleName('Copier le lien');
+    await expect(openMissionButton(dialog)).toHaveAccessibleName('Ouvrir la mission');
+    await expect(hideButton(await openMissionMenu(dialog))).toHaveAttribute(
+      'aria-checked',
+      'false'
     );
   });
 
@@ -163,13 +148,17 @@ test.describe('Accessibility', () => {
   test('aria-expanded on collapsible sections', async ({ page }) => {
     const filterToggle = page.getByRole('button', { name: 'Afficher les filtres' });
     await expect(filterToggle).toHaveAttribute('aria-expanded', 'false');
-    await expect(filterToggle).toHaveAttribute('aria-controls');
+    // The filter sheet is not mounted while collapsed, so aria-controls only
+    // points to #filter-panel once the sheet is open.
+    await expect(filterToggle).not.toHaveAttribute('aria-controls');
 
     await filterToggle.click();
-    await expect(page.getByRole('button', { name: 'Masquer les filtres' })).toHaveAttribute(
-      'aria-expanded',
-      'true'
-    );
+    const expandedToggle = page.getByRole('button', {
+      name: 'Masquer les filtres',
+      includeHidden: true,
+    });
+    await expect(expandedToggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(expandedToggle).toHaveAttribute('aria-controls', 'filter-panel');
 
     // The panel must be visible
     const filterPanel = page.getByRole('dialog', { name: 'Filtrer les missions' });

@@ -2,15 +2,7 @@
   import type { Mission } from '$lib/core/types/mission';
   import type { MissionDwellSignal } from '$lib/core/feed/mission-arrival-queue';
   import type { FeedStory } from '$lib/core/feed/build-feed-story';
-  import type { ApplicationStatus, MissionTracking } from '$lib/core/types/tracking';
-  import { getLastTransitionTime } from '$lib/core/tracking';
-  import MissionCard from '../molecules/MissionCard.svelte';
-  import { createLinkCopyController, type LinkCopyController } from '$lib/state/link-copy.svelte';
-  import {
-    createPitchCopyController,
-    type PitchCopyController,
-  } from '$lib/state/pitch-copy.svelte';
-  import { generateQuickPitch } from '$lib/core/pitch/quick-pitch';
+  import MissionRow from '../molecules/MissionRow.svelte';
   import type { UserProfile } from '$lib/core/types/profile';
   import { Skeleton } from '@pulse/ui';
   import { Icon } from '@pulse/ui';
@@ -20,87 +12,20 @@
 
   const BATCH_SIZE = 20;
 
-  // Copy-link ownership (DAO #179): the organism owns one link-copy
-  // controller per mission — molecules stay clipboard-free and receive the
-  // transient "copied" feedback via the copyStatus prop. Analytics
-  // (onCopyLink) still fires on success only. All feedback timers are
-  // disposed when the organism unmounts. The registry is intentionally a
-  // plain record: reactivity comes from each controller's internal state,
-  // not from the lookup itself.
-  const copyControllers: Record<string, LinkCopyController> = {};
-
-  function copyControllerFor(missionId: string): LinkCopyController {
-    return (copyControllers[missionId] ??= createLinkCopyController());
-  }
-
-  async function requestCopyLink(mission: Mission): Promise<void> {
-    const succeeded = await copyControllerFor(mission.id).copy(mission.url);
-    if (succeeded) {
-      onCopyLink?.(mission.id);
-    }
-  }
-
-  // 1-click pitch copy ownership (DAO #211): same pattern as copy-link,
-  // ensuring clean timer teardowns and testability without mocks.
-  const pitchCopyControllers: Record<string, PitchCopyController> = {};
-
-  function pitchCopyControllerFor(missionId: string): PitchCopyController {
-    return (pitchCopyControllers[missionId] ??= createPitchCopyController());
-  }
-
-  async function requestCopyPitch(mission: Mission): Promise<void> {
-    const pitch = generateQuickPitch(mission, userProfile ?? null);
-    const succeeded = await pitchCopyControllerFor(mission.id).copy(pitch);
-    if (succeeded) {
-      onCopyPitch?.(mission);
-    }
-  }
-
-  $effect(() => {
-    return () => {
-      for (const controller of Object.values(copyControllers)) {
-        controller.dispose();
-      }
-      for (const controller of Object.values(pitchCopyControllers)) {
-        controller.dispose();
-      }
-    };
-  });
-
   const {
     missions = [],
     isLoading = false,
     error = null,
     seenIds = [],
-    favorites = {},
-    favoritePendingIds = new Set<string>(),
-    hidden = {},
-    comparisonMissionIds = [],
-    trackingByMissionId = new Map<string, MissionTracking>(),
-    statusPendingMissionIds = new Set<string>(),
     sortBy = 'score',
     resetKey = '',
     filterActive = false,
     searchQuery = '',
     stableQueueActive = false,
-    profileTjmMin = null as number | null,
-    tourStep = null,
-    onMissionSeen,
     onMissionReadSignal,
-    onToggleFavorite,
-    onHide,
-    onToggleCompare,
-    onStatusTransition,
-    onCopyLink,
-    onOpenLink,
     onInvestigateMission,
-    userProfile = null as UserProfile | null,
-    onCopyPitch,
-    onFastApply,
-    onConfirmApplied,
-    feedback = {},
-    onFeedback,
-    triageProgress = null as SessionTriageProgress | null,
+    userProfile = null,
+    triageProgress = null,
     onReviewAll,
     onRetry,
     onStartScan,
@@ -113,37 +38,14 @@
     isLoading?: boolean;
     error?: string | null;
     seenIds?: string[];
-    favorites?: Record<string, number>;
-    favoritePendingIds?: Set<string>;
-    hidden?: Record<string, number>;
-    comparisonMissionIds?: string[];
-    trackingByMissionId?: Map<string, MissionTracking>;
-    statusPendingMissionIds?: Set<string>;
     sortBy?: 'score' | 'date' | 'tjm' | 'personalized';
     resetKey?: string;
     filterActive?: boolean;
     searchQuery?: string;
     stableQueueActive?: boolean;
-    /** Plancher du profil pour la jauge tarif (DAO #175). */
-    profileTjmMin?: number | null;
-    tourStep?: 'score' | 'expand' | 'seen' | 'filters' | null;
-    onMissionSeen?: (id: string) => void;
     onMissionReadSignal?: (id: string, signal: MissionDwellSignal) => void;
-    onToggleFavorite?: (id: string) => void;
-    onHide?: (id: string) => void;
-    onToggleCompare?: (id: string) => void;
-    onStatusTransition?: (id: string, status: ApplicationStatus) => void;
-    onCopyLink?: (id: string) => void;
-    onOpenLink?: (url: string) => void;
     onInvestigateMission?: (mission: Mission) => void;
-    /** User profile for generating tailored pitches (DAO #211) */
     userProfile?: UserProfile | null;
-    onCopyPitch?: (mission: Mission) => void;
-    onFastApply?: (mission: Mission) => void;
-    onConfirmApplied?: (mission: Mission) => void;
-    feedback?: Record<string, 'relevant' | 'off-target'>;
-    onFeedback?: (id: string, value: 'relevant' | 'off-target' | null) => void;
-    /** Session triage progress and Inbox Zero state (DAO #212) */
     triageProgress?: SessionTriageProgress | null;
     onReviewAll?: () => void;
     onRetry?: () => void;
@@ -159,11 +61,6 @@
   // Unwrap Svelte 5 $state proxy — proxied arrays aren't iterable in template context
   const seenArr = $derived(Array.isArray(seenIds) ? Array.from(seenIds) : []);
   const seenSet = $derived(new Set(seenArr));
-  const comparedIds = $derived(
-    new Set(Array.isArray(comparisonMissionIds) ? Array.from(comparisonMissionIds) : [])
-  );
-  const comparisonLimitReached = $derived(comparedIds.size >= 3);
-
   const sortedMissions = $derived.by(() => {
     if (!missions || !Array.isArray(missions) || missions.length === 0) {
       return [];
@@ -319,47 +216,19 @@
     {/if}
 
     <!-- Lazy-loaded list: renders only visibleCount missions, loads more on scroll -->
-    <div class="flex flex-col gap-2">
-      {#each visibleMissions as mission (mission.id)}
-        {@const missionTracking = trackingByMissionId.get(mission.id)}
-        <MissionCard
-          {mission}
-          isSeen={seenSet.has(mission.id)}
-          isFavorite={mission.id in (favorites ?? {})}
-          isFavoritePending={favoritePendingIds.has(mission.id)}
-          isHidden={mission.id in (hidden ?? {})}
-          isCompared={comparedIds.has(mission.id)}
-          compareDisabled={comparisonLimitReached && !comparedIds.has(mission.id)}
-          trackingStatus={missionTracking?.currentStatus ?? null}
-          trackingUpdatedAt={missionTracking ? getLastTransitionTime(missionTracking) : null}
-          isStatusTransitionPending={statusPendingMissionIds.has(mission.id)}
-          tourHighlight={visibleMissions[0]?.id === mission.id ? tourStep : null}
-          showSeenStatus={stableQueueActive}
-          {profileTjmMin}
-          onReadSignal={(signal) => {
-            if (onMissionReadSignal) {
-              onMissionReadSignal(mission.id, signal);
-            } else if (signal.type === 'elapsed') {
-              onMissionSeen?.(mission.id);
-            }
-          }}
-          onToggleFavorite={() => onToggleFavorite?.(mission.id)}
-          onHide={() => onHide?.(mission.id)}
-          onToggleCompare={() => onToggleCompare?.(mission.id)}
-          onStatusTransition={(status) => onStatusTransition?.(mission.id, status)}
-          onCopyLink={() => void requestCopyLink(mission)}
-          copyStatus={copyControllerFor(mission.id).status}
-          onCopyPitch={() => void requestCopyPitch(mission)}
-          copyPitchStatus={pitchCopyControllerFor(mission.id).status}
-          onFastApply={onFastApply ? () => onFastApply(mission) : undefined}
-          onConfirmApplied={onConfirmApplied ? () => onConfirmApplied(mission) : undefined}
-          feedback={feedback[mission.id] ?? null}
-          onFeedback={onFeedback ? (value) => onFeedback(mission.id, value) : undefined}
-          onInvestigate={() => onInvestigateMission?.(mission)}
-          {onOpenLink}
-        />
-      {/each}
-    </div>
+    {#key stableQueueActive}
+      <div>
+        {#each visibleMissions as mission (mission.id)}
+          <MissionRow
+            {mission}
+            isSeen={seenSet.has(mission.id)}
+            profile={userProfile}
+            onReadSignal={(signal) => onMissionReadSignal?.(mission.id, signal)}
+            onInvestigate={() => onInvestigateMission?.(mission)}
+          />
+        {/each}
+      </div>
+    {/key}
 
     <!-- Sentinel for IntersectionObserver auto-loading -->
     {#if hasMore}
@@ -373,11 +242,17 @@
       </div>
     {/if}
 
-    <p class="py-2 text-center text-caption text-text-muted shrink-0">
-      {visibleMissions.length}/{sortedMissions.length} mission{sortedMissions.length > 1 ? 's' : ''} triée{sortedMissions.length >
+    <p class="py-2 text-center text-panel-min text-text-muted shrink-0">
+      {visibleMissions.length} sur un total de {sortedMissions.length} mission{sortedMissions.length >
       1
         ? 's'
-        : ''} par {sortBy === 'score' ? 'pertinence' : sortBy === 'date' ? 'date' : 'TJM'}
+        : ''} triée{sortedMissions.length > 1 ? 's' : ''} par {sortBy === 'score'
+        ? 'pertinence'
+        : sortBy === 'date'
+          ? 'date'
+          : sortBy === 'personalized'
+            ? 'préférence'
+            : 'TJM'}
     </p>
   {/if}
 </div>

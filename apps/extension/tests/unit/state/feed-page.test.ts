@@ -294,6 +294,51 @@ describe('feed page state', () => {
     expect(page.favorites).toHaveProperty('mission-1');
   });
 
+  it('counts source, favorites and preset filters independently', () => {
+    const page = createFeedPageState(createFeedStore(), makeController());
+    expect(page.activeFilterCount).toBe(0);
+    page.setSelectedSource('hiway');
+    page.toggleFavoritesFilter();
+    page.applyDecisionPreset('priority');
+    expect(page.activeFilterCount).toBe(3);
+    page.clearAllFilters();
+    expect(page.activeFilterCount).toBe(0);
+    expect(page.showFavoritesOnly).toBe(false);
+    expect(page.filterActive).toBe(false);
+  });
+
+  it('treats favorites alone as an active filter and resets them without closing the sheet', () => {
+    const feed = createFeedStore();
+    feed.setMissions([makeMission({ id: 'other' })]);
+    const page = createFeedPageState(feed, makeController());
+    page.setShowFilters(true);
+    page.toggleFavoritesFilter();
+    expect(page.activeFilterCount).toBe(1);
+    expect(page.filterActive).toBe(true);
+    expect(page.filterSheetPreviewCount).toBe(0);
+
+    page.editFilterSheet({ type: 'RESET_FILTERS' });
+    expect(page.showFilters).toBe(true);
+    expect(page.showFavoritesOnly).toBe(false);
+    expect(page.activeFilterCount).toBe(0);
+    expect(page.filterActive).toBe(false);
+    expect(page.filterSheetPreviewCount).toBe(1);
+  });
+
+  it('keeps selected missions available for comparison across searches', () => {
+    const feed = createFeedStore();
+    const page = createFeedPageState(feed, makeController());
+    feed.setMissions([
+      makeMission({ id: 'first', title: 'Svelte' }),
+      makeMission({ id: 'second', title: 'Elixir' }),
+    ]);
+    page.toggleCompare('first');
+    feed.search('Elixir');
+    expect(page.visibleCount).toBe(1);
+    page.toggleCompare('second');
+    expect(page.comparisonMissions.map((mission) => mission.id)).toEqual(['first', 'second']);
+  });
+
   it('counts source filter pills from the same missions shown by source filtering', () => {
     const feed = createFeedStore();
     const page = createFeedPageState(feed, makeController());

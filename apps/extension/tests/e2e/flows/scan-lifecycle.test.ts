@@ -23,8 +23,6 @@ test.describe('Scan Lifecycle', () => {
     const before = await getMissionTotalCount(page);
     expect(before).toBeGreaterThan(0);
 
-    // Loaded feed → compact hero exposes no scan control; the `r` shortcut
-    // is the manual trigger (see triggerScan).
     await triggerScan(page);
 
     // The default dev stub completes scans cleanly: no losses, no duplicates.

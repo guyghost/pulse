@@ -1,6 +1,29 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { dismissFeedTour, missionCards } from './helpers';
+import {
+  dismissFeedTour,
+  missionCards,
+  openMissionDetails,
+  closeMissionDetails,
+  openMissionMenu,
+} from './helpers';
+
+async function expectReadableText(surface: Locator) {
+  const smallText = await surface.evaluate((root) =>
+    [...root.querySelectorAll('*')]
+      .filter(
+        (element) =>
+          element.getClientRects().length > 0 &&
+          parseFloat(getComputedStyle(element).fontSize) < 12 &&
+          [...element.childNodes].some(
+            (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim()
+          )
+      )
+      .map((element) => element.textContent?.trim())
+  );
+  expect(smallText).toEqual([]);
+}
+
 async function seedDailyMissions(page: Page, selected = false) {
   await page.evaluate(async (isSelected) => {
     const result = await chrome.runtime.sendMessage({ type: 'GET_FEED_MISSIONS' });
@@ -62,10 +85,11 @@ for (const width of [320, 400]) {
   }) => {
     await page.setViewportSize({ width, height: 800 });
     await seedDailyMissions(page);
-    const card = missionCards(page).filter({ hasText: 'Mission quotidienne 1' });
-    await expect(card).toBeVisible();
-    await card.getByRole('button', { name: /Afficher les détails de la mission/ }).click();
+    const card = await openMissionDetails(
+      missionCards(page).filter({ hasText: 'Mission quotidienne 1' })
+    );
 
+    await expectReadableText(card);
     await card.getByRole('button', { name: 'Pertinent', exact: true }).click();
     await expect(card.getByRole('button', { name: 'Pertinent', exact: true })).toHaveAttribute(
       'aria-pressed',
@@ -84,15 +108,15 @@ for (const width of [320, 400]) {
     await card.getByRole('button', { name: 'Ouvrir pour postuler', exact: true }).click();
     await expect(card.getByText('Sélectionnée', { exact: true })).toBeVisible();
     await expect(card.getByText('Envoyée', { exact: true })).toHaveCount(0);
-    await card
-      .getByRole('button', { name: 'Passer le statut à J’ai envoyé ma candidature', exact: true })
-      .click();
+    await card.getByRole('button', { name: 'J’ai envoyé ma candidature', exact: true }).click();
     await expect(card.getByText('Envoyée', { exact: true })).toBeVisible();
     await expectSingleConfirmation(page);
+    await closeMissionDetails(card);
     const trigger = page.getByRole('button', { name: 'Afficher les filtres', exact: true });
     await trigger.click();
     const dialog = page.getByRole('dialog', { name: 'Filtrer les missions' });
     await expect(dialog).toBeVisible();
+    await expectReadableText(dialog);
     await page.keyboard.press('f');
     await expect(dialog.getByRole('button', { name: 'Favoris', exact: true })).toHaveAttribute(
       'aria-pressed',
@@ -127,29 +151,68 @@ for (const width of [320, 400]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true
     );
-    await missionCards(page)
-      .nth(0)
-      .getByRole('button', { name: 'Ajouter la mission à la comparaison', exact: true })
-      .click();
-    await missionCards(page)
-      .nth(1)
-      .getByRole('button', { name: 'Ajouter la mission à la comparaison', exact: true })
-      .click();
-    await expect(page.getByRole('button', { name: 'Comparer', exact: true })).toBeVisible();
-    const dock = page.getByTestId('feed-bottom-dock');
+    for (const index of [0, 1]) {
+      const details = await openMissionDetails(missionCards(page).nth(index));
+      const menu = await openMissionMenu(details);
+      await menu.getByRole('menuitemcheckbox', { name: 'Comparer', exact: true }).click();
+      await closeMissionDetails(details);
+    }
+    await page.getByRole('button', { name: 'Comparer', exact: true }).click();
+    const comparison = page.getByRole('dialog', { name: 'Comparaison (2 missions)' });
+    await expect(comparison).toContainText('Mission quotidienne 1');
+    await expect(comparison).toContainText('Mission quotidienne 2');
+    await expectReadableText(comparison);
+    await comparison.getByRole('button', { name: 'Fermer', exact: true }).click();
+    await expect(comparison).toHaveCount(0);
+    const strip = page.getByTestId('feed-keyboard-strip');
     const scroll = page.getByTestId('feed-scroll-container');
-    const dockBox = await dock.boundingBox();
+    const stripBox = await strip.boundingBox();
     const scrollBox = await scroll.boundingBox();
-    expect(scrollBox!.y + scrollBox!.height).toBeLessThanOrEqual(dockBox!.y + 1);
+    expect(scrollBox!.y + scrollBox!.height).toBeLessThanOrEqual(stripBox!.y + 1);
   });
 }
+
+test('arrivals stay above the comparison bar as it wraps and disappears', async ({ page }) => {
+  await seedDailyMissions(page);
+  for (const index of [0, 1]) {
+    const details = await openMissionDetails(missionCards(page).nth(index));
+    const menu = await openMissionMenu(details);
+    await menu.getByRole('menuitemcheckbox', { name: 'Comparer' }).click();
+    await closeMissionDetails(details);
+  }
+  await page.evaluate(async () => {
+    const { payload } = await chrome.runtime.sendMessage({ type: 'GET_FEED_MISSIONS' });
+    await chrome.runtime.sendMessage({
+      type: 'MISSIONS_UPDATED',
+      projection: 'cold-only',
+      payload: [{ ...payload[0], id: 'new-arrival' }],
+    });
+  });
+  const stack = page.getByTestId('mission-arrival-stack');
+  await expect(stack).toBeVisible();
+  const cancel = page.getByRole('button', { name: 'Annuler', exact: true });
+  const gap = async () => {
+    const bottom = await stack.evaluate((element) => element.getBoundingClientRect().bottom);
+    const top = await cancel.evaluate(
+      (button) => button.parentElement!.getBoundingClientRect().top
+    );
+    return top - bottom;
+  };
+  for (const width of [420, 320, 400]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect.poll(gap).toBeCloseTo(14, 0);
+  }
+  await cancel.click();
+  await expect(stack).toHaveCSS('bottom', '48px');
+});
 
 test('failed opening and repeated clicks never record sending; failed confirmation stays recoverable', async ({
   page,
 }) => {
   await seedDailyMissions(page, true);
-  const card = missionCards(page).filter({ hasText: 'Mission quotidienne 1' });
-  await card.getByRole('button', { name: /Afficher les détails de la mission/ }).click();
+  const card = await openMissionDetails(
+    missionCards(page).filter({ hasText: 'Mission quotidienne 1' })
+  );
   await page.evaluate(() => {
     const runtime = window.chrome.runtime;
     const original = runtime.sendMessage.bind(runtime);
@@ -179,7 +242,7 @@ test('failed opening and repeated clicks never record sending; failed confirmati
       return original(request);
     };
   });
-  await card.getByTestId('fast-apply-btn').evaluate((button) => {
+  await card.getByTestId('drawer-fast-apply-btn').evaluate((button) => {
     (button as HTMLButtonElement).click();
     (button as HTMLButtonElement).click();
   });
@@ -192,9 +255,7 @@ test('failed opening and repeated clicks never record sending; failed confirmati
         .__dailyApplicationCounters
   );
   expect(counters).toEqual({ open: 1, transition: 0 });
-  await card
-    .getByRole('button', { name: 'Passer le statut à J’ai envoyé ma candidature', exact: true })
-    .click();
+  await card.getByRole('button', { name: 'J’ai envoyé ma candidature', exact: true }).click();
   await expect(
     page.getByText('Impossible d’enregistrer le nouveau statut.', { exact: true })
   ).toBeVisible();
@@ -208,11 +269,9 @@ test('failed opening and repeated clicks never record sending; failed confirmati
   expect(unchangedTracking.currentStatus).toBe('selected');
   expect(unchangedTracking.history).toHaveLength(1);
   await expect(
-    card.getByRole('button', { name: 'Passer le statut à J’ai envoyé ma candidature', exact: true })
+    card.getByRole('button', { name: 'J’ai envoyé ma candidature', exact: true })
   ).toBeEnabled();
-  await card
-    .getByRole('button', { name: 'Passer le statut à J’ai envoyé ma candidature', exact: true })
-    .click();
+  await card.getByRole('button', { name: 'J’ai envoyé ma candidature', exact: true }).click();
   await expect(card.getByText('Envoyée', { exact: true })).toBeVisible();
   await expectSingleConfirmation(page);
 });

@@ -11,12 +11,12 @@
 
 {#if progress.totalCount > 0}
   <div
-    class="inline-flex items-center gap-2 rounded-full border border-border-light bg-surface-white px-2.5 py-1 text-micro text-text-muted shadow-subtle"
+    class="inline-flex items-center gap-2 rounded-full border border-border-light bg-surface-white px-2.5 py-1 text-panel-min text-text-muted shadow-subtle"
     data-testid="session-triage-gauge"
     title={`Progression du tri : ${progress.label}`}
   >
     {#if progress.isInboxZero}
-      <span class="inline-flex items-center gap-1 font-medium text-accent-green">
+      <span class="inline-flex items-center gap-1 font-medium text-[var(--color-grade-a-ink)]">
         <Icon name="check-circle" size={11} />
         <span>Veille à jour</span>
       </span>

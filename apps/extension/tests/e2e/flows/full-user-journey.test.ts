@@ -119,24 +119,17 @@ baseTest.describe('Full User Journey', () => {
 
       const initialCount = 10;
 
-      await feedSearchInput(page).fill('React');
-      await page.waitForTimeout(500);
-
-      const filteredCount = await getDisplayedMissionCount(page);
-      expect(filteredCount).toBeLessThanOrEqual(initialCount);
-
-      await expect(feedSearchInput(page)).toHaveValue('React');
-
-      const firstResult = await getFirstMissionCard(page);
-      await favoriteMission(firstResult);
+      await feedSearchInput(page).fill('Svelte');
+      await expectMissionCount(page, 1);
+      const result = missionCards(page).filter({ hasText: 'Svelte' });
+      await favoriteMission(result);
 
       await clearFeedSearch(page);
-      await page.waitForTimeout(300);
-
       await expectMissionCount(page, initialCount, 2000);
 
       await toggleFavoritesFilter(page, true);
       await expectMissionCount(page, 1, 2000);
+      await expect(result).toBeVisible();
     });
 
     feedTest('hidden missions count shows correct number', async ({ page }) => {

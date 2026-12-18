@@ -1,6 +1,8 @@
 import { test, expect } from './fixtures';
 import {
   favoriteButton,
+  openMissionDetails,
+  favoriteMission,
   favoritesToggle,
   missionCards,
   toggleFavoritesFilter,
@@ -13,7 +15,7 @@ test.describe('Favorites Flow', () => {
   test('marks a mission as favorite and star becomes filled', async ({ page }) => {
     await waitForMissions(page, 5, 10000);
 
-    const card = missionCards(page).first();
+    const card = await openMissionDetails(missionCards(page).first());
     await expect(favoriteButton(card)).toBeVisible({ timeout: 3000 });
     await favoriteButton(card).click();
 
@@ -23,7 +25,7 @@ test.describe('Favorites Flow', () => {
   test('unfavorites a mission and star reverts', async ({ page }) => {
     await waitForMissions(page, 5, 10000);
 
-    const card = missionCards(page).first();
+    const card = await openMissionDetails(missionCards(page).first());
     await favoriteButton(card).click();
     await expect(unfavoriteButton(card)).toBeVisible({ timeout: 3000 });
 
@@ -37,10 +39,7 @@ test.describe('Favorites Flow', () => {
     // Record initial count
     const initialCount = await missionCards(page).count();
 
-    // Favorite the first card
-    const card = missionCards(page).first();
-    await favoriteButton(card).click();
-    await expect(unfavoriteButton(card)).toBeVisible({ timeout: 3000 });
+    await favoriteMission(missionCards(page).first());
 
     // Toggle favorites filter (opens the operational dashboard first)
     await toggleFavoritesFilter(page, true);

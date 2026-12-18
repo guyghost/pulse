@@ -906,7 +906,7 @@
           <span
             class="text-micro font-medium {settings.classificationEnabled &&
             settings.aiGatewayKeyConfigured
-              ? 'text-accent-green'
+              ? 'text-[var(--color-grade-a-ink)]'
               : 'text-text-subtle'}"
           >
             {#if !settings.settingsLoaded}
@@ -971,7 +971,7 @@
             <p class="text-caption font-medium text-text-primary">Clé Vercel AI Gateway</p>
             <span
               class="text-micro font-medium {settings.aiGatewayKeyConfigured
-                ? 'text-accent-green'
+                ? 'text-[var(--color-grade-a-ink)]'
                 : 'text-text-subtle'}"
             >
               {!settings.aiGatewayKeyStatusKnown

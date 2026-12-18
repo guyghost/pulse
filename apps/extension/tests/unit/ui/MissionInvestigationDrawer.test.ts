@@ -88,6 +88,45 @@ describe('MissionInvestigationDrawer modal focus', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  it('returns focus to the menu trigger and reserves a second Escape for the drawer', async () => {
+    const target = document.createElement('div');
+    document.body.appendChild(target);
+    const onClose = vi.fn();
+    const onToggleCompare = vi.fn();
+    const onHide = vi.fn();
+    const component = mount(MissionInvestigationDrawer, {
+      target,
+      props: { mission, onClose, onToggleCompare, onHide },
+    });
+    await tick();
+    const trigger = document.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
+    const escape = () =>
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      );
+
+    for (const action of ['escape', 'Comparer', 'Masquer']) {
+      trigger.click();
+      await tick();
+      expect(document.activeElement?.getAttribute('role')).toBe('menuitem');
+      if (action === 'escape') {
+        escape();
+      } else {
+        const items = document.querySelectorAll<HTMLButtonElement>('[role="menuitemcheckbox"]');
+        [...items].find((item) => item.textContent?.includes(action))!.click();
+      }
+      await tick();
+      expect(document.querySelector('[role="menu"]')).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+      expect(onClose).not.toHaveBeenCalled();
+    }
+    expect(onToggleCompare).toHaveBeenCalledOnce();
+    expect(onHide).toHaveBeenCalledOnce();
+    escape();
+    expect(onClose).toHaveBeenCalledOnce();
+    await unmount(component);
+  });
+
   it('présente la mission avec une note alphabétique sans score brut', async () => {
     const target = document.createElement('div');
     document.body.appendChild(target);
@@ -145,7 +184,7 @@ describe('MissionInvestigationDrawer modal focus', () => {
         mission: {
           ...mission,
           startDate: '2026-09-01',
-          description: 'Une mission de test avec un descriptif technique complet.',
+          description: 'SLA 99,9 % · 0% télétravail · 90/100 tests réussis',
         },
         onClose: () => {},
       },
@@ -157,7 +196,7 @@ describe('MissionInvestigationDrawer modal focus', () => {
     expect(document.body.textContent).toContain('Début');
     expect(document.body.textContent).toContain('Détails techniques');
     expect(document.body.textContent).toContain(
-      'Une mission de test avec un descriptif technique complet.'
+      'SLA 99,9 % · 0% télétravail · 90/100 tests réussis'
     );
   });
 
@@ -223,4 +262,57 @@ describe('MissionInvestigationDrawer modal focus', () => {
     applyBtn!.click();
     expect(onFastApply).toHaveBeenCalledTimes(1);
   });
+});
+
+describe('MissionInvestigationDrawer actions', () => {
+  it.each([true, false])('reflects the favorite state (%s) and toggles it', async (isFavorite) => {
+    const target = document.createElement('div');
+    document.body.appendChild(target);
+    const onToggleFavorite = vi.fn();
+    const component = mount(MissionInvestigationDrawer, {
+      target,
+      props: { mission, isFavorite, onToggleFavorite },
+    });
+    const label = isFavorite ? 'Retirer des favoris' : 'Ajouter aux favoris';
+    const button = target.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+    expect(button.getAttribute('aria-pressed')).toBe(String(isFavorite));
+    button.click();
+    expect(onToggleFavorite).toHaveBeenCalledOnce();
+    await unmount(component);
+    target.remove();
+  });
+
+  it.each([true, false])(
+    'reports link copy success only after a successful write (%s)',
+    async (success) => {
+      const target = document.createElement('div');
+      document.body.appendChild(target);
+      const onCopyLink = vi.fn();
+      const writeText = vi.fn(async () => {
+        if (!success) {
+          throw new Error('denied');
+        }
+      });
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+      const component = mount(MissionInvestigationDrawer, {
+        target,
+        props: { mission, onCopyLink },
+      });
+      try {
+        const copy = [...target.querySelectorAll('button')].find((button) =>
+          button.textContent.includes('Copier le lien')
+        )!;
+        copy.click();
+        expect(writeText).toHaveBeenCalledWith(mission.url);
+        await vi.waitFor(() =>
+          expect(copy.textContent).toContain(success ? 'Lien copié' : 'Copie impossible')
+        );
+        expect(onCopyLink).toHaveBeenCalledTimes(success ? 1 : 0);
+      } finally {
+        await unmount(component);
+        target.remove();
+        Reflect.deleteProperty(navigator, 'clipboard');
+      }
+    }
+  );
 });

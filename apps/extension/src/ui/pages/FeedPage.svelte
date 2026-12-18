@@ -25,7 +25,6 @@
   import { pullToRefresh } from '../actions/pull-to-refresh';
   import { onDestroy, tick } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
-  import { slide } from 'svelte/transition';
   import ScanProgress from '../organisms/ScanProgress.svelte';
   import ScanSummaryCard from '../organisms/ScanSummary.svelte';
   import ScanRunsPanel from '../organisms/ScanRunsPanel.svelte';
@@ -35,14 +34,15 @@
     type ScanSummary as ScanSummaryData,
   } from '$lib/core/scan/scan-summary';
   import { buildFeedStory, resolveFeedEmptySurface } from '$lib/core/feed/build-feed-story';
-  import SearchInput from '../molecules/SearchInput.svelte';
-  import { Icon, type IconName } from '@pulse/ui';
+  import MissionInvestigationDrawer from '../organisms/MissionInvestigationDrawer.svelte';
+  import FeedToolbar from '../molecules/FeedToolbar.svelte';
+  import LastScanInfo from '../molecules/LastScanInfo.svelte';
+  import { Icon } from '@pulse/ui';
   import type { Mission, MissionSource } from '$lib/core/types/mission';
   import { getMissionScore as getCanonicalMissionScore } from '$lib/core/scoring/mission-grade';
   import type { FeedTourStep } from '../molecules/FeedTourOverlay.svelte';
   import OperationalStoryCard from '../molecules/OperationalStoryCard.svelte';
   import FeedFilterSheet from '../organisms/FeedFilterSheet.svelte';
-  import Tooltip from '../atoms/Tooltip.svelte';
   import {
     getProfileBannerDismissed,
     setProfileBannerDismissed,
@@ -118,7 +118,6 @@
   });
 
   type TrackingStore = ReturnType<typeof import('$lib/state/tracking.svelte').createTrackingStore>;
-  const emptyTrackings = new Map<string, MissionTracking>();
   let tracking = $state<TrackingStore | null>(null);
   const trackingPendingMissionIds = new SvelteSet<string>();
   let trackingLoadPromise: Promise<TrackingStore> | null = null;
@@ -172,11 +171,8 @@
     $state(null);
   let ConnectorStatusList: typeof import('../molecules/ConnectorStatusList.svelte').default | null =
     $state(null);
-  let LastScanInfo: typeof import('../molecules/LastScanInfo.svelte').default | null = $state(null);
   let KeyboardShortcutsHelp:
     typeof import('../molecules/KeyboardShortcutsHelp.svelte').default | null = $state(null);
-  let MissionInvestigationDrawer:
-    typeof import('../organisms/MissionInvestigationDrawer.svelte').default | null = $state(null);
   let MissionComparison: typeof import('../organisms/MissionComparison.svelte').default | null =
     $state(null);
   let MissionArrivalStack: typeof import('../organisms/MissionArrivalStack.svelte').default | null =
@@ -185,7 +181,7 @@
     typeof import('../molecules/ProfileRefinementBanner.svelte').default | null = $state(null);
   let ProfileChecklistPill:
     typeof import('../molecules/ProfileChecklistPill.svelte').default | null = $state(null);
-  let checklistPillDismissed = $state(false);
+  let checklistPillDismissed = $state(true);
   let ConnectorAlertBar: typeof import('../molecules/ConnectorAlertBar.svelte').default | null =
     $state(null);
   let FeedTourOverlay: typeof import('../molecules/FeedTourOverlay.svelte').default | null =
@@ -227,9 +223,9 @@
         ConnectorStatusList = module.default;
       });
     }
-    if (!LastScanInfo) {
-      import('../molecules/LastScanInfo.svelte').then((module) => {
-        LastScanInfo = module.default;
+    if (!SourceHealthSignalsCard) {
+      import('../organisms/SourceHealthSignalsCard.svelte').then((module) => {
+        SourceHealthSignalsCard = module.default;
       });
     }
   }
@@ -238,14 +234,6 @@
     if (!KeyboardShortcutsHelp) {
       import('../molecules/KeyboardShortcutsHelp.svelte').then((module) => {
         KeyboardShortcutsHelp = module.default;
-      });
-    }
-  }
-
-  function loadInvestigationDrawer(): void {
-    if (!MissionInvestigationDrawer) {
-      import('../organisms/MissionInvestigationDrawer.svelte').then((module) => {
-        MissionInvestigationDrawer = module.default;
       });
     }
   }
@@ -300,11 +288,6 @@
         FeedTourOverlay = module.default;
       });
     }
-    if (!SourceHealthSignalsCard) {
-      import('../organisms/SourceHealthSignalsCard.svelte').then((module) => {
-        SourceHealthSignalsCard = module.default;
-      });
-    }
   }
 
   $effect(() => {
@@ -336,10 +319,8 @@
   let showTour = $state(false);
   let tourStepIndex = $state(0);
   let missionScrollTop = $state(0);
-  let feedChromeCompact = $state(false);
   let feedScrollContainer = $state<HTMLDivElement | null>(null);
   let missionFeedSection = $state<HTMLDivElement | null>(null);
-  let feedHeroCard = $state<HTMLElement | null>(null);
   let alertPreferences = $state<ConnectedAlertPreferences>(DEFAULT_CONNECTED_ALERT_PREFERENCES);
   let showAlertOnly = $state(false);
   let showComparison = $state(false);
@@ -366,12 +347,6 @@
   $effect(() => {
     if (page.showShortcutsHelp) {
       loadShortcutsHelp();
-    }
-  });
-
-  $effect(() => {
-    if (investigationMission) {
-      loadInvestigationDrawer();
     }
   });
 
@@ -551,13 +526,21 @@
     });
   });
 
-  const briefing = $derived(computeCatchUpBriefing(page.displayMissions, lastVisitAt, new Date()));
+  const missionsBeforeWave = $derived(showAlertOnly ? alertMissions : page.displayMissions);
+  const briefing = $derived(computeCatchUpBriefing(missionsBeforeWave, lastVisitAt, new Date()));
   const briefingWaveIds = $derived(new Set(briefing?.waveMissionIds ?? []));
+  const localFiltersActive = $derived(showAlertOnly || waveActive);
+
+  $effect(() => {
+    if (waveActive && briefingWaveIds.size === 0) {
+      waveActive = false;
+    }
+  });
 
   // Advance the baseline once per session once a briefing is actually shown,
   // so the next reopen computes its delta against this session.
   $effect(() => {
-    if (!briefing || baselinePersisted) {
+    if (!showAdvancedControls || !briefing || baselinePersisted) {
       return;
     }
     baselinePersisted = true;
@@ -565,17 +548,14 @@
   });
 
   const visibleFeedMissions = $derived(
-    showAlertOnly
-      ? alertMissions
-      : waveActive
-        ? page.displayMissions.filter((mission) => briefingWaveIds.has(mission.id))
-        : page.displayMissions
+    waveActive
+      ? missionsBeforeWave.filter((mission) => briefingWaveIds.has(mission.id))
+      : missionsBeforeWave
   );
   const visibleFeedMissionCount = $derived(visibleFeedMissions.length);
   const hasVisibleFeedMissions = $derived(visibleFeedMissionCount > 0);
   const feedIsColdLoading = $derived(page.isLoading && !hasVisibleFeedMissions);
   const feedChromeBusy = $derived(controller.isScanning || feedIsColdLoading);
-  const visibleFeedMissionLabel = $derived(formatMissionCount(visibleFeedMissionCount));
 
   // Session triage progress (DAO #212)
   const triageProgress = $derived(
@@ -590,14 +570,17 @@
       page.arrivalStackState.value === 'refreshing' ||
       (page.arrivalStackState.value === 'refresh-error' && page.arrivalStackState.drawerOpen)
   );
+  const comparisonBarVisible = $derived(
+    page.comparisonMissionIds.length > 0 && !arrivalDrawerExpanded
+  );
+  let comparisonHeight = $state(0);
   const missionFeedResetKey = $derived(
     `${page.missionListResetKey}::alert:${showAlertOnly ? 'alert' : 'all'}::wave:${
       waveActive ? 'on' : 'off'
     }`
   );
   // ── Feed story projection ────────────────────────────────────────────
-  // The story strip is a surface for states that need a decision. Calm states
-  // (feed-ready) stay silent — the mission list is the answer. See
+  // Keep incidents visible. Routine triage suggestions live in operational details. See
   // src/models/feed-story.model.md.
   const alertMatchCount = $derived.by(() => {
     if (!alertPreferences.enabled) {
@@ -627,59 +610,28 @@
     })
   );
 
-  const feedStoryNeedsAttention = $derived(
-    feedStory.severity === 'critical' ||
-      feedStory.severity === 'incident' ||
-      feedStory.severity === 'attention'
-  );
-  const heroContentVisible = $derived(
-    page.heroCompact || showAdvancedControls || feedChromeBusy || scanSummaryVisible
-  );
-  // Empty-feed stories belong to the list (`emptyStory`), not the hero strip.
-  // The hero only keeps attention stories while missions remain visible.
   const storyShownInHero = $derived(
-    feedStoryNeedsAttention && heroContentVisible && page.dashboardSummary.visibleCount > 0
+    page.dashboardSummary.visibleCount > 0 &&
+      (feedStory.severity === 'critical' ||
+        feedStory.severity === 'incident' ||
+        (showAdvancedControls && feedStory.primaryActionId === 'scroll-feed'))
+  );
+  // With no cached rows, keep the per-connector recovery actions available.
+  const connectorAlertOwnsEmpty = $derived(
+    feedStory.primaryActionId === 'recheck-sources' &&
+      !storyShownInHero &&
+      Boolean(ConnectorAlertBar)
   );
   const feedEmptySurface = $derived(
     resolveFeedEmptySurface({
       listCount: visibleFeedMissionCount,
       isLoading: feedIsColdLoading,
       storyVisibleCount: page.dashboardSummary.visibleCount,
-      storyRenderedInHero: storyShownInHero,
+      storyRenderedInHero: storyShownInHero || connectorAlertOwnsEmpty,
     })
   );
-  // When connector health is the top-severity signal (no error, not offline),
-  // the inline story owns the connector attention and the ConnectorAlertBar
-  // panel must not stack a second strip over the feed — but only while the
-  // inline story is actually rendered. The story lives inside the hero-content
-  // block; with zero missions and an idle feed that block is skipped, so the
-  // ConnectorAlertBar must stay the canonical surface. Model:
-  // src/models/feed-story.model.md — « une seule surface d'attention ».
   const storyCoversConnectors = $derived(
-    feedStoryNeedsAttention &&
-      !page.error &&
-      !page.isOffline &&
-      brokenConnectors.length > 0 &&
-      heroContentVisible
-  );
-
-  // The toolbar under the hero only carries auxiliary chrome (refinement
-  // banner, checklist pill, busy indicator, presets) — the search/filter
-  // controls now live in the floating capsule. When every piece is hidden the
-  // container must not render at all, otherwise it leaves an empty bordered
-  // strip inside the section card.
-  const feedToolbarVisible = $derived(
-    feedChromeBusy ||
-      showAdvancedControls ||
-      (showRefinementBanner &&
-        Boolean(ProfileRefinementBanner) &&
-        !controller.isScanning &&
-        page.profileLoaded &&
-        page.profileNeedsCompletion) ||
-      (!checklistPillDismissed &&
-        page.profileLoaded &&
-        page.profileCompletion < 100 &&
-        Boolean(ProfileChecklistPill))
+    feedStory.primaryActionId === 'recheck-sources' && storyShownInHero
   );
 
   // ── Scan completion delight ──────────────────────────────────────────
@@ -757,10 +709,6 @@
     }, 4500);
   });
 
-  function formatMissionCount(count: number): string {
-    return `${count} mission${count > 1 ? 's' : ''}`;
-  }
-
   async function scrollToMissionFeed(): Promise<void> {
     await tick();
 
@@ -820,10 +768,14 @@
     }
   }
 
-  function handleClearMissionFilters(): void {
+  function clearLocalFilters(): void {
+    waveActive = false;
     showAlertOnly = false;
+  }
+
+  function handleClearMissionFilters(): void {
+    clearLocalFilters();
     page.clearAllFilters();
-    page.handleSearch('');
   }
 
   function openComparison(): void {
@@ -943,6 +895,11 @@
     }
   }
 
+  function openInvestigation(mission: Mission): void {
+    investigationMission = mission;
+    page.handleMissionSeen(mission.id);
+  }
+
   function handleInvestigationToggleCompare(): void {
     if (!investigationMission) {
       return;
@@ -965,7 +922,11 @@
   }
 
   // ── 1-Click Pitch & Fast-Apply (DAO #211) ──────────────────────────
-  const drawerPitchController = createPitchCopyController();
+  const drawerPitchController = $derived(investigationMission ? createPitchCopyController() : null);
+  $effect(() => {
+    const current = drawerPitchController;
+    return () => current?.dispose();
+  });
 
   async function handleApplicationIntent(
     mission: Mission,
@@ -1027,16 +988,26 @@
   }
 
   async function handleDrawerCopyPitch(): Promise<void> {
-    if (!investigationMission) {
+    const current = drawerPitchController;
+    if (!investigationMission || !current) {
       return;
     }
     const pitch = generateQuickPitch(investigationMission, page.profile);
-    const success = await drawerPitchController.copy(pitch);
+    const success = await current.copy(pitch);
+    if (current !== drawerPitchController) {
+      return;
+    }
     if (success) {
       showToast('Accroche personnalisée copiée dans le presse-papier !', 'success', 3000);
     } else {
       showToast('Impossible de copier l’accroche.', 'error', 3000);
     }
+  }
+
+  function dismissProfileReminder(): void {
+    checklistPillDismissed = true;
+    showRefinementBanner = false;
+    void setProfileBannerDismissed().catch(() => {});
   }
 
   (async () => {
@@ -1131,7 +1102,6 @@
     missionScrollTop = nextScrollTop;
 
     if (scrollingDown && nextScrollTop > 12) {
-      feedChromeCompact = true;
       emitFeedScrollState(true, nextScrollTop);
     }
 
@@ -1140,7 +1110,6 @@
     }
 
     scrollStopTimeout = setTimeout(() => {
-      feedChromeCompact = false;
       emitFeedScrollState(false, missionScrollTop);
     }, 260);
   }
@@ -1160,18 +1129,35 @@
       page.dismissFilterSheet('button');
     }
 
-    const nextOpen = !showAdvancedControls;
-    showAdvancedControls = nextOpen;
+    showAdvancedControls = !showAdvancedControls;
 
-    if (nextOpen) {
-      void tick().then(() => {
-        feedHeroCard?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      });
-    }
+    feedScrollContainer?.scrollTo({ top: 0 });
   }
 </script>
 
-<div class="relative flex h-full min-h-0 flex-col">
+<div class="feed-page panel-026-typography relative flex h-full min-h-0 flex-col bg-surface-white">
+  <header class="shrink-0 border-b border-[var(--color-panel-line)] px-4 pt-1.5 pb-2.5">
+    <div class="mb-2.5 flex items-baseline justify-between gap-2" data-testid="mission-feed-anchor">
+      <h1 id="mission-feed-title" class="text-[20px] leading-[26px] font-semibold tracking-tight">
+        Missions
+      </h1>
+      <LastScanInfo lastScanAt={controller.lastScanAt} isScanning={controller.isScanning} />
+    </div>
+    <FeedToolbar
+      searchQuery={page.searchQuery}
+      bind:searchInputRef={page.searchInputRef}
+      bind:filterTrigger
+      activeFilterCount={page.activeFilterCount + Number(showAlertOnly) + Number(waveActive)}
+      showFilters={page.showFilters}
+      {showAdvancedControls}
+      scanEnabled={page.feedPresentation.actionEnabled}
+      canStopScan={page.feedPresentation.primaryAction === 'cancel'}
+      onSearch={page.handleSearch}
+      onToggleFilters={() => page.setShowFilters(!page.showFilters)}
+      onRefresh={handleMissionFeedScanAction}
+      onToggleDetails={toggleOperationalDetails}
+    />
+  </header>
   <div
     bind:this={feedScrollContainer}
     data-testid="feed-scroll-container"
@@ -1179,457 +1165,193 @@
     use:pullToRefresh={{ onRefresh: () => handleMissionFeedScanAction(), threshold: 60 }}
     onscroll={handleMissionScroll}
   >
-    <h1 class="sr-only">Feed de missions MissionPulse</h1>
+    {#if storyShownInHero}
+      <div class="px-4 py-2">
+        <OperationalStoryCard
+          eyebrow="À faire maintenant"
+          title={feedStory.title}
+          description={feedStory.description}
+          severity={feedStory.severity}
+          statusLabel={feedStory.statusLabel}
+          evidence={feedStory.evidence}
+          variant="inline"
+          primaryActionLabel={feedStory.primaryActionLabel}
+          primaryActionIcon={feedStory.primaryActionIcon}
+          onPrimaryAction={handleFeedStoryPrimaryAction}
+        />
+      </div>
+    {/if}
+    {#if brokenConnectors.length > 0 && !storyCoversConnectors && ConnectorAlertBar}
+      <ConnectorAlertBar
+        {brokenConnectors}
+        onRecheck={(connectorId) => controller.recheckConnector(connectorId)}
+        onEnableAndScan={(connectorId) => controller.recheckConnector(connectorId, true)}
+      />
+    {/if}
 
-    <div
-      class="px-4 pt-4 transition-[filter] duration-200 ease-out {feedChromeCompact
-        ? 'brightness-[0.99]'
-        : ''}"
-    >
-      <div class="min-h-0 overflow-visible">
-        <!-- ═══════════════════════════════════════════
-           Hero card — greeting + filters unified
-           ═══════════════════════════════════════════ -->
-        <section
-          bind:this={feedHeroCard}
-          data-testid="feed-hero-card"
-          class="section-card-strong relative overflow-visible rounded-xl transition-[border-color,box-shadow] duration-200 ease-out {page.showFilters
-            ? 'z-40'
-            : ''} {feedChromeCompact ? 'border-blueprint-blue/10 shadow-subtle-3' : ''}"
-        >
-          <!-- ── Hero header ── -->
-          {#snippet scanControl()}
-            {#if page.feedPresentation.primaryAction === 'cancel'}
-              <Tooltip
-                label="Stopper le scan"
-                description="Interrompt le scan en cours et conserve les données déjà chargées."
-              >
-                <button
-                  class="soft-ring inline-flex h-9 w-9 items-center justify-center rounded-full border border-status-red/30 bg-status-red/10 text-status-red-text transition-all duration-200 hover:bg-status-red/15"
-                  onclick={handleMissionFeedScanAction}
-                  disabled={!page.feedPresentation.actionEnabled}
-                  aria-label="Stopper le scan en cours"
-                >
-                  <Icon name="square" size={14} />
-                </button>
-              </Tooltip>
-            {:else}
-              <Tooltip
-                label={page.isOffline
-                  ? 'Scan indisponible hors ligne'
-                  : page.feedPresentation.primaryAction === 'retry'
-                    ? 'Réessayer le scan'
-                    : 'Lancer le scan'}
-                description={page.isOffline
-                  ? 'Les données en cache restent disponibles.'
-                  : 'Raccourci clavier: r. Relance la détection des missions.'}
-              >
-                <button
-                  class="soft-ring relative inline-flex h-9 w-9 items-center justify-center rounded-full border transition-all duration-200
-                    {page.isOffline
-                    ? 'border-border-light bg-subtle-gray text-text-muted cursor-not-allowed'
-                    : 'border-border-light bg-surface-white text-text-primary hover:bg-subtle-gray'}"
-                  onclick={handleMissionFeedScanAction}
-                  disabled={!page.feedPresentation.actionEnabled}
-                  aria-label={page.isOffline
-                    ? 'Scan indisponible hors ligne'
-                    : page.feedPresentation.primaryAction === 'retry'
-                      ? 'Réessayer le scan des missions'
-                      : 'Lancer le scan des missions'}
-                >
-                  <Icon name="play" size={14} class="ml-0.5" />
-                </button>
-              </Tooltip>
-            {/if}
-          {/snippet}
-          {#if heroContentVisible}
-            <div class="px-5 {page.heroCompact ? 'pt-3 pb-1.5' : 'pt-4 pb-0'}">
-              {#if page.heroCompact}
-                <!-- Compact: quiet title row — the missions lead, chrome follows -->
-                <div class="flex items-center justify-between gap-3">
-                  <h2
-                    class="min-w-0 text-heading font-semibold leading-tight tracking-[-0.01em] text-text-primary"
-                  >
-                    Missions
-                    <span
-                      class="ml-1.5 align-baseline font-geist text-[0.6em] font-normal tabular-nums tracking-normal text-text-subtle"
-                      aria-label={`${formatMissionCount(page.visibleCount)} visible${page.visibleCount > 1 ? 's' : ''}`}
-                    >
-                      {page.visibleCount}
-                    </span>
-                    {#if page.favoriteCount > 0}
-                      <span
-                        class="ml-1.5 inline-flex items-center gap-1 align-baseline text-[0.6em] font-normal tracking-normal text-blueprint-blue-on-tint"
-                      >
-                        <Icon name="star" size={10} class="fill-blueprint-blue" />
-                        {page.favoriteCount}
-                      </span>
-                    {/if}
-                  </h2>
-                  <div class="flex shrink-0 items-center gap-2">
-                    {@render scanControl()}
-                  </div>
-                </div>
+    {#if showAdvancedControls}
+      <section class="space-y-3 px-4 py-3" aria-label="Détails opérationnels">
+        <SessionTriageGauge progress={triageProgress} />
+        <ScanProgress
+          isScanning={feedChromeBusy}
+          progress={controller.scanProgress.percent}
+          missionsFound={page.totalMissions}
+          connectorName={controller.scanProgress.connectorName}
+          current={controller.scanProgress.current}
+          total={controller.scanProgress.total}
+          statuses={controller.connectorStatuses}
+        />
 
-                {#if hasVisibleFeedMissions && !feedIsColdLoading}
-                  <!-- Decision presets — primary triage shortcuts, quiet chips -->
-                  <div class="mt-2.5" aria-label="Presets métier du feed">
-                    <div class="flex gap-1.5 overflow-x-auto pb-0.5">
-                      {#each page.decisionPresets as preset (preset.id)}
-                        <button
-                          type="button"
-                          class="inline-flex h-7.5 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-micro font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 {preset.active
-                            ? 'border-blueprint-blue/25 bg-blueprint-blue/8 text-blueprint-blue-on-tint'
-                            : 'border-border-light bg-surface-white text-text-secondary hover:border-disabled-gray hover:text-text-primary'}"
-                          onclick={() => page.applyDecisionPreset(preset.id)}
-                          aria-pressed={preset.active}
-                          disabled={preset.count === 0 && !preset.active}
-                          title={preset.description}
-                        >
-                          <span>{preset.label}</span>
-                          <span class="rounded-full bg-page-canvas px-1 py-px tabular-nums">
-                            {preset.count}
-                          </span>
-                        </button>
-                      {/each}
-                      {#if page.decisionPreset}
-                        <button
-                          type="button"
-                          class="inline-flex h-7.5 shrink-0 items-center rounded-full px-2 text-micro font-medium text-blueprint-blue-on-tint transition-colors hover:text-blueprint-blue-on-tint/80"
-                          onclick={page.clearAllFilters}
-                        >
-                          Tout
-                        </button>
-                      {/if}
-                    </div>
-                  </div>
-                {/if}
+        <ScanRunsPanel items={scanRuns.items} />
 
-                {#if storyShownInHero}
-                  <div class="mt-1.5">
-                    <OperationalStoryCard
-                      eyebrow="À faire maintenant"
-                      title={feedStory.title}
-                      description={feedStory.description}
-                      severity={feedStory.severity}
-                      statusLabel={feedStory.statusLabel}
-                      evidence={feedStory.evidence}
-                      variant="inline"
-                      primaryActionLabel={feedStory.primaryActionLabel}
-                      primaryActionIcon={feedStory.primaryActionIcon}
-                      onPrimaryAction={handleFeedStoryPrimaryAction}
-                    />
-                  </div>
-                {/if}
-                {#if showAdvancedControls}
-                  {#if SourceHealthPanel}
-                    <SourceHealthPanel
-                      sources={controller.sourceStatuses as SourceStatus[]}
-                      isChecking={controller.isCheckingSources}
-                      compact={true}
-                      scanResultCounts={page.sourceMissionCounts}
-                      activeSourceFilter={page.selectedSource}
-                      enabledConnectors={controller.enabledConnectorIds}
-                      healthSnapshots={controller.healthSnapshots}
-                      parserHealthRecords={controller.parserHealthRecords}
-                      onRefresh={() => controller.checkSourceSessions()}
-                      onFilterBySource={(id) => {
-                        page.setSelectedSource(id as MissionSource | null);
-                      }}
-                      onToggleConnector={(id) => controller.handleToggleConnector(id)}
-                      onRecheckConnector={(id, enable) => controller.recheckConnector(id, enable)}
-                      onReconnect={handleOpenExternalUrl}
-                    />
-                  {/if}
-                  {#if SourceHealthSignalsCard}
-                    <SourceHealthSignalsCard
-                      healthRecords={controller.parserHealthRecords}
-                      persistedStatuses={controller.persistedStatuses}
-                      missions={page.missions}
-                      dedupStats={scanSignalStats}
-                    />
-                  {/if}
-                  {#if FeedActionDashboard}
-                    <FeedActionDashboard
-                      summary={page.dashboardSummary}
-                      insightSummary={page.insightSummary}
-                      scoreDistribution={page.scoreDistribution}
-                      selectedScoreBucket={page.selectedScoreBucket}
-                      showNewOnly={page.showNewOnly}
-                      brokenConnectorCount={brokenConnectors.length}
-                      onToggleNewOnly={page.toggleNewOnly}
-                      onToggleFavorites={page.toggleFavoritesFilter}
-                      onSetScoreBucket={page.setSelectedScoreBucket}
-                    />
-                  {/if}
-                  {#if TimeToReviewCard}
-                    <TimeToReviewCard />
-                  {/if}
-                {/if}
-              {:else}
-                <!-- Full: hero with description, progress, stats -->
-                <div class="relative pr-14">
-                  <div class="max-w-[32rem]">
-                    <p class="eyebrow eyebrow--blue">MissionPulse</p>
-                    <h2
-                      class="mt-3 font-display text-[clamp(2.75rem,10vw,4rem)] font-normal leading-[0.94] tracking-[-0.03em] text-text-primary"
-                    >
-                      {page.firstName ? `Bonjour, ${page.firstName}` : 'Radar freelance'}
-                    </h2>
-                    <p class="mt-6 max-w-[26rem] text-subheading leading-[1.6] text-text-subtle">
-                      Surveille les pistes utiles, filtre le bruit et garde les meilleures missions
-                      à portée de main.
-                    </p>
-                  </div>
-                  <div
-                    class="absolute right-0 top-0 flex items-center gap-2"
-                    class:flex-row-reverse={page.panelSide === 'left'}
-                  >
-                    {@render scanControl()}
-                  </div>
-                </div>
-
-                <ScanProgress
-                  isScanning={feedChromeBusy}
-                  progress={controller.scanProgress.percent}
-                  missionsFound={page.totalMissions}
-                  connectorName={controller.scanProgress.connectorName}
-                  current={controller.scanProgress.current}
-                  total={controller.scanProgress.total}
-                  statuses={controller.connectorStatuses}
-                />
-
-                <ScanRunsPanel items={scanRuns.items} />
-
-                {#if storyShownInHero}
-                  <div class="mt-3">
-                    <OperationalStoryCard
-                      eyebrow="À faire maintenant"
-                      title={feedStory.title}
-                      description={feedStory.description}
-                      severity={feedStory.severity}
-                      statusLabel={feedStory.statusLabel}
-                      evidence={feedStory.evidence}
-                      primaryActionLabel={feedStory.primaryActionLabel}
-                      primaryActionIcon={feedStory.primaryActionIcon}
-                      onPrimaryAction={handleFeedStoryPrimaryAction}
-                    />
-                  </div>
-                {/if}
-                {#if showAdvancedControls}
-                  {#if ConnectorStatusList}
-                    <ConnectorStatusList
-                      statuses={controller.connectorStatuses}
-                      persistedStatuses={controller.persistedStatuses}
-                      isScanning={feedChromeBusy}
-                    />
-                  {/if}
-
-                  {#if !feedIsColdLoading}
-                    {#if SourceHealthPanel}
-                      <SourceHealthPanel
-                        sources={controller.sourceStatuses as SourceStatus[]}
-                        isChecking={controller.isCheckingSources}
-                        compact={true}
-                        scanResultCounts={page.sourceMissionCounts}
-                        activeSourceFilter={page.selectedSource}
-                        enabledConnectors={controller.enabledConnectorIds}
-                        healthSnapshots={controller.healthSnapshots}
-                        parserHealthRecords={controller.parserHealthRecords}
-                        onRefresh={() => controller.checkSourceSessions()}
-                        onFilterBySource={(id) => {
-                          page.setSelectedSource(id as MissionSource | null);
-                        }}
-                        onToggleConnector={(id) => controller.handleToggleConnector(id)}
-                        onRecheckConnector={(id, enable) => controller.recheckConnector(id, enable)}
-                        onReconnect={handleOpenExternalUrl}
-                      />
-                    {/if}
-                    {#if SourceHealthSignalsCard}
-                      <SourceHealthSignalsCard
-                        healthRecords={controller.parserHealthRecords}
-                        persistedStatuses={controller.persistedStatuses}
-                        missions={page.missions}
-                        dedupStats={scanSignalStats}
-                      />
-                    {/if}
-                    {#if page.totalMissions > 0}
-                      {#if FeedActionDashboard}
-                        <FeedActionDashboard
-                          summary={page.dashboardSummary}
-                          insightSummary={page.insightSummary}
-                          scoreDistribution={page.scoreDistribution}
-                          selectedScoreBucket={page.selectedScoreBucket}
-                          showNewOnly={page.showNewOnly}
-                          brokenConnectorCount={brokenConnectors.length}
-                          onToggleNewOnly={page.toggleNewOnly}
-                          onToggleFavorites={page.toggleFavoritesFilter}
-                          onSetScoreBucket={page.setSelectedScoreBucket}
-                        />
-                      {/if}
-                    {/if}
-                    {#if TimeToReviewCard}
-                      <TimeToReviewCard />
-                    {/if}
-                  {/if}
-
-                  {#if ReviewQueuePanel}
-                    <ReviewQueuePanel
-                      entries={reviewQueue.entries}
-                      onKeep={(id) => reviewQueue.keep(id)}
-                      onDismiss={(id) => reviewQueue.dismiss(id)}
-                    />
-                  {/if}
-
-                  {#if !feedIsColdLoading && controller.lastScanAt}
-                    <div class="mt-2">
-                      {#if LastScanInfo}
-                        <LastScanInfo
-                          lastScanAt={controller.lastScanAt}
-                          missionCount={controller.lastScanMissionCount}
-                        />
-                      {/if}
-                    </div>
-                  {/if}
-                {/if}
-
-                {#if page.isOffline}
-                  <div
-                    class="mt-3 flex items-center gap-2 rounded-xl border border-blueprint-blue/20 bg-blueprint-blue/5 px-3 py-2 text-meta text-blueprint-blue-on-tint"
-                  >
-                    <Icon name="database" size={14} />
-                    <span>Mode hors ligne — Données en cache</span>
-                  </div>
-                {/if}
-                {#if page.aiStatus === 'after-download'}
-                  <p class="mt-2 text-center text-caption text-text-muted">
-                    Scoring IA en téléchargement...
-                  </p>
-                {:else if page.aiStatus === 'no'}
-                  <p class="mt-2 text-center text-caption text-text-muted">
-                    Scoring IA indisponible
-                  </p>
-                {/if}
-              {/if}
-
-              {#if scanSummaryVisible && scanSummary && !feedChromeBusy}
-                <div class="mt-3">
-                  <ScanSummaryCard summary={scanSummary} onDismiss={dismissScanSummary} />
-                </div>
-              {/if}
-            </div>
-          {/if}
-
-          <!-- ── Auxiliary toolbar (condensed-sticky in compact mode) ── -->
-          <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">
-            {#if feedChromeBusy}Chargement des missions en cours{/if}
-          </div>
-          {#if feedToolbarVisible}
-            <div
-              class="border-t border-border-light px-5 {page.heroCompact
-                ? 'sticky top-0 z-20 rounded-b-2xl bg-surface-white py-2'
-                : 'rounded-b-2xl py-3'}"
-            >
-              {#if showRefinementBanner && !controller.isScanning && page.profileLoaded && page.profileNeedsCompletion && ProfileRefinementBanner}
-                <ProfileRefinementBanner
-                  completion={page.profileCompletion}
-                  missingItems={page.missingProfileItems}
-                  onSetupProfile={() => {
-                    showRefinementBanner = false;
-                    if (onNavigateToProfile) {
-                      onNavigateToProfile();
-                      return;
-                    }
-                    onNavigateToOnboarding?.();
-                  }}
-                />
-              {/if}
-
-              {#if !checklistPillDismissed && page.profileLoaded && page.profileCompletion < 100 && ProfileChecklistPill}
-                <div class="flex justify-center">
-                  <ProfileChecklistPill
-                    completion={page.profileCompletion}
-                    onOpenProfile={() => {
-                      if (onNavigateToProfile) {
-                        onNavigateToProfile();
-                        return;
-                      }
-                      onNavigateToOnboarding?.();
-                    }}
-                    onDismiss={() => {
-                      checklistPillDismissed = true;
-                      // Persist: the pill and the refinement banner share the same
-                      // profile-completion nudge, so one dismiss state covers both.
-                      showRefinementBanner = false;
-                      void setProfileBannerDismissed().catch(() => {});
-                    }}
-                  />
-                </div>
-              {/if}
-
-              {#if feedChromeBusy}
-                <div class="flex items-center gap-2 text-meta text-text-muted">
-                  <span
-                    class="h-3 w-3 animate-spin rounded-full border-2 border-blueprint-blue/20 border-t-blueprint-blue"
-                  ></span>
-                  Collecte...
-                </div>
-              {/if}
-
-              {#if showAdvancedControls}
-                <div class="mt-2" aria-label="Presets métier du feed">
-                  <div class="mb-1 flex items-center justify-between gap-2">
-                    <p class="eyebrow">Presets métier</p>
-                    {#if page.decisionPreset}
-                      <button
-                        type="button"
-                        class="text-micro font-medium text-blueprint-blue-on-tint hover:text-blueprint-blue-on-tint/80"
-                        onclick={page.clearAllFilters}
-                      >
-                        Réinitialiser
-                      </button>
-                    {/if}
-                  </div>
-                  <div class="flex gap-1.5 overflow-x-auto pb-1">
-                    {#each page.decisionPresets as preset (preset.id)}
-                      <button
-                        type="button"
-                        class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2 text-micro font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 {preset.active
-                          ? 'border-blueprint-blue/25 bg-blueprint-blue/8 text-blueprint-blue-on-tint'
-                          : 'border-border-light bg-surface-white text-text-secondary hover:bg-subtle-gray hover:text-text-primary'}"
-                        onclick={() => page.applyDecisionPreset(preset.id)}
-                        aria-pressed={preset.active}
-                        disabled={preset.count === 0 && !preset.active}
-                        title={preset.description}
-                      >
-                        <span>{preset.label}</span>
-                        <span class="rounded-md bg-page-canvas px-1 py-0.5 text-micro">
-                          {preset.count}
-                        </span>
-                      </button>
-                    {/each}
-                  </div>
-                </div>
-              {/if}
-            </div>
-          {/if}
-        </section>
-
-        {#if brokenConnectors.length > 0 && !storyCoversConnectors && ConnectorAlertBar}
-          <ConnectorAlertBar
-            {brokenConnectors}
-            onRecheck={(connectorId) => controller.recheckConnector(connectorId)}
-            onEnableAndScan={(connectorId) => controller.recheckConnector(connectorId, true)}
+        {#if ConnectorStatusList}
+          <ConnectorStatusList
+            statuses={controller.connectorStatuses}
+            persistedStatuses={controller.persistedStatuses}
+            isScanning={feedChromeBusy}
           />
         {/if}
-      </div>
-    </div>
+
+        {#if !feedIsColdLoading}
+          {#if SourceHealthPanel}
+            <SourceHealthPanel
+              sources={controller.sourceStatuses as SourceStatus[]}
+              isChecking={controller.isCheckingSources}
+              compact={true}
+              scanResultCounts={page.sourceMissionCounts}
+              activeSourceFilter={page.selectedSource}
+              enabledConnectors={controller.enabledConnectorIds}
+              healthSnapshots={controller.healthSnapshots}
+              parserHealthRecords={controller.parserHealthRecords}
+              onRefresh={() => controller.checkSourceSessions()}
+              onFilterBySource={(id) => {
+                page.setSelectedSource(id as MissionSource | null);
+              }}
+              onToggleConnector={(id) => controller.handleToggleConnector(id)}
+              onRecheckConnector={(id, enable) => controller.recheckConnector(id, enable)}
+              onReconnect={handleOpenExternalUrl}
+            />
+          {/if}
+          {#if SourceHealthSignalsCard}
+            <SourceHealthSignalsCard
+              healthRecords={controller.parserHealthRecords}
+              persistedStatuses={controller.persistedStatuses}
+              missions={page.missions}
+              dedupStats={scanSignalStats}
+            />
+          {/if}
+          {#if page.totalMissions > 0}
+            {#if FeedActionDashboard}
+              <FeedActionDashboard
+                summary={page.dashboardSummary}
+                insightSummary={page.insightSummary}
+                scoreDistribution={page.scoreDistribution}
+                selectedScoreBucket={page.selectedScoreBucket}
+                showNewOnly={page.showNewOnly}
+                brokenConnectorCount={brokenConnectors.length}
+                onToggleNewOnly={page.toggleNewOnly}
+                onToggleFavorites={page.toggleFavoritesFilter}
+                onSetScoreBucket={page.setSelectedScoreBucket}
+              />
+            {/if}
+          {/if}
+          {#if TimeToReviewCard}
+            <TimeToReviewCard />
+          {/if}
+        {/if}
+
+        {#if ReviewQueuePanel}
+          <ReviewQueuePanel
+            entries={reviewQueue.entries}
+            onKeep={(id) => reviewQueue.keep(id)}
+            onDismiss={(id) => reviewQueue.dismiss(id)}
+          />
+        {/if}
+
+        {#if page.aiStatus === 'after-download'}
+          <p class="mt-2 text-center text-panel-min text-text-muted">
+            Scoring IA en téléchargement...
+          </p>
+        {:else if page.aiStatus === 'no'}
+          <p class="mt-2 text-center text-panel-min text-text-muted">Scoring IA indisponible</p>
+        {/if}
+        {#if scanSummaryVisible && scanSummary && !feedChromeBusy}
+          <div class="mt-3">
+            <ScanSummaryCard summary={scanSummary} onDismiss={dismissScanSummary} />
+          </div>
+        {/if}
+        {#if showRefinementBanner && !controller.isScanning && page.profileLoaded && page.profileNeedsCompletion && ProfileRefinementBanner}
+          <ProfileRefinementBanner
+            completion={page.profileCompletion}
+            missingItems={page.missingProfileItems}
+            onDismiss={dismissProfileReminder}
+            onSetupProfile={() => {
+              showRefinementBanner = false;
+              if (onNavigateToProfile) {
+                onNavigateToProfile();
+                return;
+              }
+              onNavigateToOnboarding?.();
+            }}
+          />
+        {:else if !checklistPillDismissed && page.profileLoaded && page.profileCompletion < 100 && ProfileChecklistPill}
+          <div class="flex justify-center">
+            <ProfileChecklistPill
+              completion={page.profileCompletion}
+              onOpenProfile={() => {
+                if (onNavigateToProfile) {
+                  onNavigateToProfile();
+                  return;
+                }
+                onNavigateToOnboarding?.();
+              }}
+              onDismiss={dismissProfileReminder}
+            />
+          </div>
+        {/if}
+
+        <div class="mt-2" aria-label="Presets métier du feed">
+          <div class="mb-1 flex items-center justify-between gap-2">
+            <p class="eyebrow">Presets métier</p>
+            {#if page.decisionPreset}
+              <button
+                type="button"
+                class="text-panel-min font-medium text-blueprint-blue-on-tint hover:text-blueprint-blue-on-tint/80"
+                onclick={handleClearMissionFilters}
+              >
+                Réinitialiser
+              </button>
+            {/if}
+          </div>
+          <div class="flex gap-1.5 overflow-x-auto pb-1">
+            {#each page.decisionPresets as preset (preset.id)}
+              <button
+                type="button"
+                class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2 text-panel-min font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 {preset.active
+                  ? 'border-blueprint-blue/25 bg-blueprint-blue/8 text-blueprint-blue-on-tint'
+                  : 'border-border-light bg-surface-white text-text-secondary hover:bg-subtle-gray hover:text-text-primary'}"
+                onclick={() => page.applyDecisionPreset(preset.id)}
+                aria-pressed={preset.active}
+                disabled={preset.count === 0 && !preset.active}
+                title={preset.description}
+              >
+                <span>{preset.label}</span>
+                <span class="rounded-md bg-page-canvas px-1 py-0.5 text-panel-min">
+                  {preset.count}
+                </span>
+              </button>
+            {/each}
+          </div>
+        </div>
+      </section>
+    {/if}
 
     <!-- ── Mission feed ── -->
     <div
       bind:this={missionFeedSection}
       data-testid="mission-feed"
-      class="px-4 pt-4 focus:outline-none {page.arrivalStackVisible ? 'pb-40' : 'pb-28'}"
+      class="focus:outline-none {page.arrivalStackVisible ? 'pb-28' : ''}"
+      data-mission-count={visibleFeedMissionCount}
       tabindex="-1"
       aria-labelledby="mission-feed-title"
     >
@@ -1669,43 +1391,13 @@
           </button>
         </div>
       {/if}
-      {#if briefing && hasVisibleFeedMissions}
+      {#if briefing && hasVisibleFeedMissions && (showAdvancedControls || waveActive)}
         <CatchUpBriefingBanner
           {briefing}
           {waveActive}
           onShowWave={() => (waveActive = true)}
           onExitWave={() => (waveActive = false)}
         />
-      {/if}
-      {#if hasVisibleFeedMissions && !page.heroCompact}
-        <div
-          data-testid="mission-feed-anchor"
-          class="mb-3 flex items-end justify-between gap-3 border-t border-border-light pt-4"
-        >
-          <div class="min-w-0">
-            <p class="eyebrow eyebrow--strong">Missions</p>
-            <h2 id="mission-feed-title" class="mt-1 text-body-lg font-semibold text-text-primary">
-              Missions à examiner
-            </h2>
-            <p class="mt-1 text-meta leading-5 text-text-subtle">
-              {visibleFeedMissionLabel} visible{visibleFeedMissionCount > 1 ? 's' : ''} selon vos filtres
-              actuels.
-            </p>
-          </div>
-          <div class="flex items-center gap-2">
-            <SessionTriageGauge progress={triageProgress} />
-            <span
-              class="shrink-0 rounded-lg border border-border-light bg-surface-white px-2 py-1 font-mono text-meta font-semibold tabular-nums text-text-primary"
-              aria-label={`${formatMissionCount(visibleFeedMissionCount)} dans la liste`}
-            >
-              {visibleFeedMissionCount}
-            </span>
-          </div>
-        </div>
-      {:else}
-        <h2 id="mission-feed-title" class="sr-only">
-          {hasVisibleFeedMissions ? 'Missions à examiner' : 'Missions proposées'}
-        </h2>
       {/if}
       <div
         class="rounded-xl transition-all duration-200 {activeTourStep?.id === 'expand' ||
@@ -1719,43 +1411,22 @@
             isLoading={feedIsColdLoading}
             error={page.error}
             seenIds={page.seenIds}
-            favorites={page.favorites}
-            favoritePendingIds={page.favoritePendingIds}
-            hidden={page.hidden}
-            comparisonMissionIds={page.comparisonMissionIds}
-            trackingByMissionId={tracking?.trackings ?? emptyTrackings}
-            statusPendingMissionIds={trackingPendingMissionIds}
             sortBy={page.sortBy}
             resetKey={missionFeedResetKey}
-            filterActive={page.filterActive || showAlertOnly}
+            filterActive={page.filterActive || localFiltersActive}
             searchQuery={page.searchQuery}
             stableQueueActive={page.stableQueueActive}
-            profileTjmMin={page.profileTjmMin}
             onMissionReadSignal={page.handleMissionReadSignal}
-            onToggleFavorite={page.handleToggleFavorite}
-            onHide={page.handleHide}
-            onToggleCompare={page.toggleCompare}
-            onStatusTransition={handleTrackingTransition}
-            onCopyLink={page.handleCopyLink}
-            onOpenLink={handleOpenExternalUrl}
             userProfile={page.profile}
-            onFastApply={handleFastApply}
-            onConfirmApplied={handleConfirmApplied}
-            feedback={page.feedback}
-            onFeedback={page.setFeedback}
-            onCopyPitch={() => {
-              showToast('Accroche personnalisée copiée dans le presse-papier !', 'success', 3000);
-            }}
-            {triageProgress}
+            triageProgress={showAdvancedControls ? triageProgress : null}
             onReviewAll={handleClearMissionFilters}
-            onInvestigateMission={(mission) => (investigationMission = mission)}
+            onInvestigateMission={openInvestigation}
             onRetry={handleMissionFeedScanAction}
             onStartScan={handleMissionFeedScanAction}
             onClearFilters={handleClearMissionFilters}
             emptyStory={feedEmptySurface === 'list-story' ? feedStory : null}
             suppressEmptyState={feedEmptySurface === 'hero'}
             onEmptyPrimaryAction={handleFeedStoryPrimaryAction}
-            tourStep={activeTourStep?.id ?? null}
           />
         {:else}
           <div class="flex flex-col gap-3" aria-busy="true">
@@ -1775,7 +1446,7 @@
       </div>
       {#if showAlertOnly}
         <button
-          class="mt-3 w-full rounded-xl border border-blueprint-blue/20 bg-blueprint-blue/6 py-2.5 text-caption font-medium text-blueprint-blue-on-tint transition-all duration-200 hover:bg-blueprint-blue/10"
+          class="mt-3 w-full rounded-xl border border-blueprint-blue/20 bg-blueprint-blue/6 py-2.5 text-panel-min font-medium text-blueprint-blue-on-tint transition-all duration-200 hover:bg-blueprint-blue/10"
           onclick={() => (showAlertOnly = false)}
         >
           Afficher toutes les missions
@@ -1783,7 +1454,7 @@
       {/if}
       {#if page.hiddenCount > 0 && !page.showFavoritesOnly}
         <button
-          class="mt-3 w-full rounded-xl border border-border-light bg-surface-white py-2.5 text-caption text-text-secondary transition-all duration-200 hover:border-disabled-gray hover:bg-subtle-gray hover:text-text-primary"
+          class="mt-3 w-full rounded-xl border border-border-light bg-surface-white py-2.5 text-panel-min text-text-secondary transition-all duration-200 hover:border-disabled-gray hover:bg-subtle-gray hover:text-text-primary"
           onclick={page.toggleHiddenFilter}
           aria-pressed={page.showHidden}
         >
@@ -1794,87 +1465,10 @@
     </div>
   </div>
 
-  {#if active}
-    <div
-      class="shrink-0 border-t border-border-light bg-page-canvas px-4 py-3"
-      data-testid="feed-bottom-dock"
-    >
-      <div
-        class="pointer-events-auto flex w-full max-w-[26rem] items-center gap-1.5"
-        aria-label="Actions du feed"
-      >
-        <div
-          class="flex h-12 min-w-0 flex-1 items-center rounded-full border border-border-light bg-surface-white shadow-sm transition-colors duration-200 focus-within:border-blueprint-blue/50"
-        >
-          <SearchInput
-            variant="dock"
-            placeholder="Rechercher une mission…"
-            value={page.searchQuery}
-            onSearch={page.handleSearch}
-            bind:inputRef={page.searchInputRef}
-          />
-        </div>
-
-        <Tooltip
-          label={page.showFilters ? 'Masquer les filtres' : 'Filtrer les missions'}
-          description="Ouvre la feuille de filtres avec mise à jour immédiate du feed."
-        >
-          <button
-            bind:this={filterTrigger}
-            type="button"
-            class="soft-ring relative inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border transition-[background-color,color,transform] duration-200 active:scale-95 {page.showFilters ||
-            page.filterActive
-              ? 'border-blueprint-blue/35 bg-blueprint-blue/15 text-blueprint-blue-on-tint'
-              : 'border-border-light bg-surface-white text-text-secondary hover:bg-subtle-gray hover:text-text-primary'}"
-            onclick={() => page.setShowFilters(!page.showFilters)}
-            aria-expanded={page.showFilters}
-            aria-controls="filter-panel"
-            aria-label={page.showFilters ? 'Masquer les filtres' : 'Afficher les filtres'}
-          >
-            <Icon name="list-filter" size={20} />
-            {#if page.filterActive && !page.showFilters}
-              <span
-                class="absolute right-1.5 top-1.5 h-2 w-2 rounded-full border-2 border-surface-white bg-blueprint-blue"
-                aria-hidden="true"
-              ></span>
-            {/if}
-          </button>
-        </Tooltip>
-
-        <button
-          type="button"
-          class="soft-ring min-h-12 shrink-0 rounded-full border border-border-light bg-surface-white px-2 text-micro"
-          onclick={handleMissionFeedScanAction}
-          disabled={!page.feedPresentation.actionEnabled}
-        >
-          Actualiser
-        </button>
-        <Tooltip
-          label={showAdvancedControls ? 'Masquer les détails' : 'Détails opérationnels'}
-          description="Affiche les sources, métriques et presets du feed."
-        >
-          <button
-            type="button"
-            class="soft-ring inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border transition-[background-color,color,transform] duration-200 active:scale-95 {showAdvancedControls
-              ? 'border-blueprint-blue/35 bg-blueprint-blue/15 text-blueprint-blue-on-tint'
-              : 'border-border-light bg-surface-white text-text-secondary hover:bg-subtle-gray hover:text-text-primary'}"
-            onclick={toggleOperationalDetails}
-            aria-expanded={showAdvancedControls}
-            aria-label={showAdvancedControls
-              ? 'Masquer les détails opérationnels'
-              : 'Afficher les détails opérationnels'}
-          >
-            <Icon name="activity" size={19} />
-          </button>
-        </Tooltip>
-      </div>
-    </div>
-  {/if}
-
   {#if page.showFilters && page.filterSheetDraft}
     <FeedFilterSheet
       draft={page.filterSheetDraft}
-      visibleCount={page.filterSheetPreviewCount}
+      visibleCount={localFiltersActive ? visibleFeedMissionCount : page.filterSheetPreviewCount}
       sources={filterSourceOptions}
       tjmTarget={page.profileTjmMin}
       sortBy={page.sortBy}
@@ -1887,13 +1481,19 @@
       onSaveView={page.saveCurrentView}
       onApplyView={page.applySavedView}
       onDeleteView={page.deleteSavedView}
-      onEdit={page.editFilterSheet}
+      onEdit={(event) => {
+        if (event.type === 'RESET_FILTERS') {
+          clearLocalFilters();
+        }
+        page.editFilterSheet(event);
+      }}
       onDismiss={page.dismissFilterSheet}
     />
   {/if}
 
   {#if page.arrivalStackVisible && MissionArrivalStack}
     <MissionArrivalStack
+      comparisonHeight={comparisonBarVisible ? comparisonHeight : 0}
       count={page.arrivalStackCount}
       missions={page.arrivalPreviewMissions}
       state={page.arrivalStackState.value}
@@ -1920,9 +1520,19 @@
     />
   {/if}
 
-  {#if investigationMission && MissionInvestigationDrawer}
+  {#if investigationMission}
     <MissionInvestigationDrawer
       mission={investigationMission}
+      isFavorite={investigationMission.id in page.favorites}
+      isFavoritePending={page.favoritePendingIds.has(investigationMission.id)}
+      onToggleFavorite={() =>
+        investigationMission && page.handleToggleFavorite(investigationMission.id)}
+      onCopyLink={page.handleCopyLink}
+      feedback={page.feedback[investigationMission.id] ?? null}
+      onFeedback={(value) =>
+        investigationMission && page.setFeedback(investigationMission.id, value)}
+      onStatusTransition={(status) =>
+        investigationMission && handleTrackingTransition(investigationMission.id, status)}
       isCompared={page.comparisonMissionIds.includes(investigationMission.id)}
       compareDisabled={page.comparisonMissionIds.length >= 3 &&
         !page.comparisonMissionIds.includes(investigationMission.id)}
@@ -1942,12 +1552,13 @@
       statusPending={trackingPendingMissionIds.has(investigationMission.id)}
       onConfirmApplied={() => investigationMission && handleConfirmApplied(investigationMission)}
       onCopyPitch={handleDrawerCopyPitch}
-      copyPitchStatus={drawerPitchController.status}
+      copyPitchStatus={drawerPitchController?.status}
     />
   {/if}
 
-  {#if page.comparisonMissionIds.length > 0 && !arrivalDrawerExpanded}
+  {#if comparisonBarVisible}
     <div
+      bind:offsetHeight={comparisonHeight}
       class="shrink-0 flex flex-wrap items-center justify-center gap-3 border-t border-blueprint-blue/20 bg-surface-white px-4 py-2.5"
     >
       <span class="text-meta text-text-secondary">
@@ -1972,9 +1583,28 @@
     </div>
   {/if}
 
+  {#if active}
+    <div
+      data-testid="feed-keyboard-strip"
+      class="flex h-[34px] shrink-0 items-center gap-[5px] border-t border-[var(--color-panel-line)] bg-surface-white px-4 text-panel-min text-[var(--color-panel-muted)]"
+    >
+      <kbd>↑</kbd> <kbd>↓</kbd> naviguer · <kbd>↵</kbd> détails
+    </div>
+  {/if}
+
   {#if showComparison && page.comparisonMissions.length >= 2 && MissionComparison}
     {#key page.comparisonMissionIds.join(',')}
       <MissionComparison missions={page.comparisonMissions} onClose={closeComparison} />
     {/key}
   {/if}
 </div>
+
+<style>
+  kbd {
+    font: inherit;
+    border: 1px solid var(--color-border-control);
+    border-radius: 4px;
+    padding: 0 4px;
+    color: var(--color-panel-ink-secondary);
+  }
+</style>

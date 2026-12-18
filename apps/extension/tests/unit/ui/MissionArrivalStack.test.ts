@@ -55,13 +55,15 @@ describe('MissionArrivalStack', () => {
     const onOpen = vi.fn();
     const target = mountStack({
       count: 8,
+      comparisonHeight: 82,
       missions: Array.from({ length: 4 }, (_, index) => makeMission(index + 1)),
       state: 'collapsed',
       onOpen,
     });
     await tick();
 
-    expect(target.querySelector('[data-testid="mission-arrival-stack"]')).not.toBeNull();
+    const stack = target.querySelector<HTMLElement>('[data-testid="mission-arrival-stack"]');
+    expect(stack?.style.getPropertyValue('--comparison-height')).toBe('82px');
     expect(target.querySelectorAll('[data-testid="arrival-stack-layer"]')).toHaveLength(3);
     expect(target.textContent).toContain('Nouvelles arrivées');
     expect(target.textContent).toContain('+8');

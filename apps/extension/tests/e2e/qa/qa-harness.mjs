@@ -16,7 +16,7 @@ import { writeFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 export const BASE_URL = 'http://localhost:5176/src/sidepanel/index.html';
-export const SHOTS_DIR = '/Users/guy/Developer/dev/pulse/reports/qa/screenshots';
+export const SHOTS_DIR = resolve(import.meta.dirname, '../../../../../reports/qa/screenshots');
 export const STORAGE_STATE_PATH = '/tmp/qa-storage-state.json';
 
 // Side-panel-ish viewport (narrow) to surface overflow/a11y issues.

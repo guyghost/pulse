@@ -11,6 +11,7 @@
     computeScoreStats,
     computeSourceHealthSignals,
     type DedupStats,
+    type SourceHealthSignal,
   } from '$lib/core/connectors/source-health-signals';
   import type { ConnectorHealthRecord } from '$lib/core/connectors/parser-health-logic';
   import type { PersistedConnectorStatus } from '$lib/core/types/connector-status';
@@ -28,13 +29,14 @@
     dedupStats: DedupStats | null;
   } = $props();
 
+  const scoreStats = $derived(computeScoreStats(missions));
   const result = $derived(
     computeSourceHealthSignals(
       {
         healthRecords: [...healthRecords.values()],
         persistedStatuses,
         dedupStats,
-        scoreStats: computeScoreStats(missions),
+        scoreStats,
       },
       new Date()
     )
@@ -49,8 +51,16 @@
 
   const subtitle = $derived(`Signaux sur ${result.activeConnectorCount} connecteur(s) actif(s)`);
 
-  function formatValue(value: number, unit: '%' | 'count'): string {
-    return unit === '%' ? `${value}%` : `${value}`;
+  function formatValue(signal: SourceHealthSignal): string {
+    if (signal.id === 'duplicates') {
+      return dedupStats ? `${dedupStats.mergedCount} sur ${dedupStats.rawCount}` : 'n/d';
+    }
+    if (signal.id === 'offtarget') {
+      return scoreStats.totalScored
+        ? `${scoreStats.outOfTarget} sur ${scoreStats.totalScored}`
+        : 'n/d';
+    }
+    return String(signal.value);
   }
 </script>
 
@@ -82,7 +92,7 @@
           <GaugeArc
             ratio={signal.ratio}
             color={highlighted ? 'blue' : 'gray'}
-            title="{signal.label} : {formatValue(signal.value, signal.unit)}"
+            title="{signal.label} : {formatValue(signal)}"
           />
           <div class="min-w-0 flex-1">
             <p
@@ -101,7 +111,7 @@
               ? 'text-blueprint-blue'
               : 'text-text-muted'}"
           >
-            {formatValue(signal.value, signal.unit)}
+            {formatValue(signal)}
           </span>
         </li>
       {/each}

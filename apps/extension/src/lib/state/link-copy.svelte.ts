@@ -29,6 +29,7 @@ export function createLinkCopyController(
     return () => clearTimeout(id);
   }
 ): LinkCopyController {
+  let disposed = false;
   let status = $state<LinkCopyStatus>('idle');
   let cancelFeedback: (() => void) | null = null;
 
@@ -38,6 +39,10 @@ export function createLinkCopyController(
   }
 
   function scheduleFeedbackReset(): void {
+    if (disposed) {
+      return;
+    }
+    clearFeedbackTimer();
     cancelFeedback = delay(() => {
       cancelFeedback = null;
       status = 'idle';
@@ -48,27 +53,23 @@ export function createLinkCopyController(
     get status() {
       return status;
     },
-    copy(url: string): Promise<boolean> {
+    async copy(url: string): Promise<boolean> {
       // A rapid re-copy must not stack timers: the previous feedback (copied
       // OR error) is cancelled first, the new attempt fully owns the state.
       clearFeedbackTimer();
-      return clipboard
-        .writeText(url)
-        .then(() => {
-          status = 'copied';
-          scheduleFeedbackReset();
-          return true;
-        })
-        .catch(() => {
-          // Rejected (permissions/focus): never show a false "copied" —
-          // surface a perceptible error state instead, auto-reset after the
-          // feedback window (DAO #178).
-          status = 'error';
-          scheduleFeedbackReset();
-          return false;
-        });
+      try {
+        await clipboard.writeText(url);
+        status = 'copied';
+        return true;
+      } catch {
+        status = 'error';
+        return false;
+      } finally {
+        scheduleFeedbackReset();
+      }
     },
     dispose() {
+      disposed = true;
       clearFeedbackTimer();
     },
   };
