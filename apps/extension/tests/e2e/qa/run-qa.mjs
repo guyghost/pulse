@@ -200,9 +200,10 @@ async function s_comparisonScoreDivergence() {
   const { browser, page } = await launchContext({ storageState: state });
   try {
     await gotoApp(page);
-    const rows = page.getByTestId('mission-feed').getByRole('article');
+    const rows = page.getByTestId('mission-feed').getByRole('option');
     for (const index of [0, 1]) {
-      await rows.nth(index).getByRole('button').click({ timeout: 4000 });
+      await rows.nth(index).click({ timeout: 4000 });
+      await page.getByRole('link', { name: 'Voir la fiche' }).click();
       const dialog = page.getByRole('dialog', { name: 'Investigation mission' });
       await dialog.getByRole('button', { name: "Plus d'actions" }).click();
       await dialog.getByRole('menuitemcheckbox', { name: 'Comparer' }).click();

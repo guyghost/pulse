@@ -64,7 +64,7 @@ export async function openSettingsSection(page: Page, sectionId: SettingsSection
 }
 
 export function missionCards(page: Page): Locator {
-  return page.getByTestId('mission-feed').getByRole('article');
+  return page.getByTestId('mission-feed').getByRole('option');
 }
 
 /**
@@ -102,10 +102,13 @@ export async function openOperationalDetails(page: Page): Promise<void> {
 }
 
 export async function openMissionDetails(row: Locator): Promise<Locator> {
-  const title = await row.getAttribute('aria-label');
-  await row.getByRole('button').click();
+  const title = await row.getByTestId('mission-title').innerText();
+  await row.click();
+  const why = row.page().getByRole('region', { name: /^Pourquoi / });
+  await expect(row).toHaveAttribute('aria-selected', 'true');
+  await why.getByRole('link', { name: 'Voir la fiche' }).click();
   const dialog = row.page().getByRole('dialog', { name: 'Investigation mission' });
-  await expect(dialog.getByRole('heading', { name: title!, exact: true })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: title, exact: true })).toBeVisible();
   return dialog;
 }
 
@@ -838,4 +841,68 @@ export async function captureMemoryMetrics(page: Page): Promise<{
  */
 export async function countDomElements(page: Page, selector: string): Promise<number> {
   return page.locator(selector).count();
+}
+
+/** Deterministic scored rows with no pre-existing tracking or seen records. */
+export async function seedSelectionFeed(page: Page, count = 10) {
+  await page.addInitScript((size) => {
+    const now = new Date().toISOString();
+    const missions = Array.from({ length: size }, (_, i) => ({
+      id: `selection-${i}`,
+      title: `Mission ${i + 1} · ${i < 2 ? 'React' : 'Svelte'}`,
+      description: '',
+      client: null,
+      location: 'Paris',
+      source: 'free-work',
+      url: `https://www.free-work.com/fr/tech-it/jobs/selection-${i}`,
+      scrapedAt: now,
+      publishedAt: now,
+      startDate: null,
+      duration: null,
+      stack: [i < 2 ? 'React' : 'Svelte', 'TypeScript'],
+      remote: 'hybrid',
+      tjm: 650,
+      seniority: null,
+      score: 95 - i,
+      semanticScore: null,
+      semanticReason: null,
+      scoreBreakdown: {
+        total: 95 - i,
+        deterministic: 95 - i,
+        semantic: null,
+        semanticReason: null,
+        grade: i < 16 ? 'A' : i < 36 ? 'B' : 'C',
+        criteria: {
+          stack: 95,
+          tjm: 75,
+          location: 55,
+          remote: 30,
+          seniorityBonus: 0,
+          startDateBonus: 0,
+        },
+      },
+    }));
+    localStorage.setItem('__missionpulse_dev_missions', JSON.stringify(missions));
+    localStorage.setItem('__missionpulse_dev_trackings', '[]');
+    localStorage.setItem('__missionpulse_dev_onboarding_completed', 'true');
+    localStorage.setItem('__missionpulse_dev_first_scan_done', 'true');
+    localStorage.setItem(
+      '__missionpulse_dev_profile',
+      JSON.stringify({
+        firstName: 'Lou',
+        jobTitle: 'Dev',
+        keywords: ['React', 'TypeScript'],
+        remote: 'full',
+        tjmMin: 500,
+        tjmMax: null,
+        location: 'Paris',
+        seniority: 'senior',
+        experiences: [],
+        availability: null,
+      })
+    );
+  }, count);
+  await page.goto(SIDE_PANEL);
+  await expectMissionCount(page, count);
+  await expect(missionCards(page).first()).toBeVisible();
 }

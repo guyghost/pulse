@@ -1,7 +1,9 @@
 import type { MissionSource } from '../types/mission';
 
-export const DWELL_THRESHOLD_MS = 1500;
-export const DWELL_INTERSECTION_RATIO = 0.6;
+import { SEEN_DWELL_MS, SEEN_DWELL_MIN_RATIO } from '../panel/panel-new';
+
+export const DWELL_THRESHOLD_MS = SEEN_DWELL_MS;
+export const DWELL_INTERSECTION_RATIO = SEEN_DWELL_MIN_RATIO;
 export const ARRIVAL_PREVIEW_LIMIT = 3;
 
 export type FeedState = 'empty' | 'loading' | 'loaded' | 'error';
@@ -63,9 +65,9 @@ export interface PendingSnapshot {
 }
 
 export type MissionDwellSignal =
-  | { type: 'started'; at: number }
+  | { type: 'started'; at: number; ratio?: number }
   | { type: 'cancelled'; at: number }
-  | { type: 'elapsed'; at: number };
+  | { type: 'elapsed'; at: number; ratio?: number };
 
 export type MissionQueueRegion =
   | { value: 'all-feed' }

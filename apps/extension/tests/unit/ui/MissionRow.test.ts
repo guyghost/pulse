@@ -97,20 +97,24 @@ describe('panelText', () => {
 });
 
 describe('MissionRow', () => {
-  it('opens the details from a single button and limits the stack to three skills', async () => {
+  it('selects a single option and limits the stack to three skills', async () => {
     const target = document.createElement('div');
-    const onInvestigate = vi.fn();
-    const component = mount(MissionRow, { target, props: { mission, onInvestigate } });
-    const row = target.querySelector('article')!;
-    expect(row.getAttribute('aria-label')).toContain(mission.title);
+    const onSelect = vi.fn();
+    const component = mount(MissionRow, { target, props: { id: mission.id, mission, onSelect } });
+    const row = target.querySelector<HTMLElement>('[role="option"]')!;
+    expect(row.getAttribute('aria-label')).toBe(
+      'Note A Lead Svelte Nouveau 650 €/j Free-Work · Paris · Hybride Svelte · TypeScript · Node'
+    );
+    expect(row.tabIndex).toBe(-1);
+    expect(row.getAttribute('aria-selected')).toBe('false');
+    expect(row.hasAttribute('aria-controls')).toBe(false);
     expect(row.textContent).toContain('Nouveau');
     expect(row.textContent).toContain('Free-Work · Paris · Hybride');
     expect(row.textContent).toContain('Svelte · TypeScript · Node');
     expect(row.textContent).not.toContain('Python');
     expect(row.textContent).toContain('650 €/j');
-    expect(row.querySelectorAll('button')).toHaveLength(1);
-    row.querySelector('button')!.click();
-    expect(onInvestigate).toHaveBeenCalledOnce();
+    row.click();
+    expect(onSelect).toHaveBeenCalledOnce();
     await unmount(component);
   });
 
@@ -135,7 +139,8 @@ describe('MissionRow', () => {
           remote: null,
         },
         isSeen: true,
-        onInvestigate: () => {},
+        id: mission.id,
+        onSelect: () => {},
       },
     });
     expect(target.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe(
@@ -180,7 +185,8 @@ describe('MissionRow grade badge', () => {
         target,
         props: {
           mission: { ...mission, score, semanticScore: null, scoreBreakdown: null },
-          onInvestigate: () => {},
+          id: mission.id,
+          onSelect: () => {},
         },
       });
       const badge = target.querySelector('[role="img"]')!;

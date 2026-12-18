@@ -747,6 +747,50 @@ describe('feed page state', () => {
     });
   });
 
+  it('ignores missing, cancelled, premature and below-threshold dwells in the default feed', () => {
+    const feed = createFeedStore();
+    const page = createFeedPageState(feed, makeController());
+    feed.setMissions(
+      ['missing', 'cancelled', 'early', 'obscured'].map((id) => makeMission({ id }))
+    );
+
+    page.handleMissionReadSignal('cancelled', { type: 'started', at: 0 });
+    page.handleMissionReadSignal('early', { type: 'started', at: 0 });
+    page.handleMissionReadSignal('obscured', { type: 'started', at: 0, ratio: 0.8 });
+    page.handleMissionReadSignal('cancelled', { type: 'cancelled', at: 900 });
+    page.handleMissionReadSignal('early', { type: 'elapsed', at: 1499 });
+    page.handleMissionReadSignal('missing', { type: 'elapsed', at: 1500 });
+    page.handleMissionReadSignal('cancelled', { type: 'elapsed', at: 1500 });
+    page.handleMissionReadSignal('obscured', { type: 'elapsed', at: 1500, ratio: 0.49 });
+
+    page.dispose(); // Flush any pending seen writes.
+    expect(page.seenIds).toEqual([]);
+    expect(feedDataMock.saveSeenIds).not.toHaveBeenCalled();
+  });
+
+  it('persists default feed dwell only on completion and deduplicates explicit opens', () => {
+    vi.useFakeTimers();
+    try {
+      const feed = createFeedStore();
+      const page = createFeedPageState(feed, makeController());
+      feed.setMissions([makeMission({ id: 'one' }), makeMission({ id: 'two' })]);
+      expect(page.stableQueueActive).toBe(false);
+      page.handleMissionReadSignal('one', { type: 'started', at: 0 });
+      page.handleMissionReadSignal('one', { type: 'cancelled', at: 900 });
+      vi.advanceTimersByTime(1600);
+      expect(page.seenIds).toEqual([]);
+      page.handleMissionReadSignal('two', { type: 'started', at: 1700 });
+      page.handleMissionReadSignal('two', { type: 'elapsed', at: 3200 });
+      vi.advanceTimersByTime(120);
+      expect(page.seenIds).toEqual(['two']);
+      page.handleMissionSeen('two');
+      vi.advanceTimersByTime(120);
+      expect(feedDataMock.saveSeenIds).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('batches visible mission seen writes into a single save', () => {
     vi.useFakeTimers();
     try {

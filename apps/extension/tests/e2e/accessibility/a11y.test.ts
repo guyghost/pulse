@@ -100,21 +100,20 @@ test.describe('Accessibility', () => {
     const cardCount = await cards.count();
     expect(cardCount).toBeGreaterThanOrEqual(5);
 
-    // The card stays a non-interactive semantic container. Its explicit
-    // disclosure action must be keyboard-accessible.
-    const firstCard = cards.first();
-    await expect(firstCard).not.toHaveAttribute('tabindex', /.+/);
-
-    const detailsButton = firstCard.getByRole('button');
-    await detailsButton.focus();
+    const list = page.getByRole('listbox', { name: 'Missions' });
+    await list.focus();
+    await page.keyboard.press('Home');
     await page.keyboard.press('ArrowDown');
-    await expect(cards.nth(1).getByRole('button')).toBeFocused();
-    await page.keyboard.press('ArrowUp');
-    await expect(detailsButton).toBeFocused();
+    await expect(list).toBeFocused();
     await page.keyboard.press('Enter');
+    await expect(cards.nth(1)).toHaveAttribute('aria-selected', 'true');
+    const link = page.getByRole('link', { name: 'Voir la fiche' });
+    await link.press('Enter');
     await expect(page.getByRole('dialog', { name: 'Investigation mission' })).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(detailsButton).toBeFocused();
+    await expect(link).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(list).toBeFocused();
   });
 
   test('ARIA labels on action buttons', async ({ page }) => {

@@ -193,7 +193,7 @@ function activateControl(
 }
 
 function dispositionOf(
-  context: PanelSelectionContext,
+  context: Pick<PanelSelectionContext, 'dispositions'>,
   id: MissionId
 ): Pick<MissionDisposition, 'trackingStatus' | 'nextActionAt' | 'hidden'> {
   return (
@@ -202,7 +202,10 @@ function dispositionOf(
 }
 
 /** « Suivre » only when tracking is loaded and the mission is not followed yet. */
-export function canFollow(context: PanelSelectionContext, id: MissionId): boolean {
+export function canFollow(
+  context: Pick<PanelSelectionContext, 'trackingLoaded' | 'dispositions'>,
+  id: MissionId
+): boolean {
   return context.trackingLoaded && !isFollowed(dispositionOf(context, id));
 }
 
@@ -327,10 +330,8 @@ export function reducePanelSelection(
       // - editable (search): clear the search if non-empty; the block stays.
       // - list / block control / other: close the block if open, else clear
       //   the search if non-empty, else nothing.
-      if (focus.kind === 'editable') {
-        return context.searchActive
-          ? { state, effects: [{ type: 'CLEAR_SEARCH' }] }
-          : unchanged(state);
+      if (focus.kind === 'editable' && context.searchActive) {
+        return { state, effects: [{ type: 'CLEAR_SEARCH' }] };
       }
       if (isBlockOpen(state)) {
         return closeBlock(state);

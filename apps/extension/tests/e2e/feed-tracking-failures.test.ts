@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { dismissFeedTour, openMissionDetails, SIDE_PANEL } from './helpers';
+import { dismissFeedTour, missionCards, openMissionDetails, SIDE_PANEL } from './helpers';
 
 const mission = {
   id: 'feed-tracking-failure-proof',
@@ -181,10 +181,7 @@ async function openTrackingAction(page: Page): Promise<ReturnType<Page['getByRol
   });
   await dismissFeedTour(page);
 
-  const card = page
-    .getByTestId('mission-feed')
-    .getByRole('article')
-    .filter({ hasText: mission.title });
+  const card = missionCards(page).filter({ hasText: mission.title });
   await expect(card).toBeVisible({ timeout: 10_000 });
   return openMissionDetails(card);
 }
