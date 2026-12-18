@@ -46,6 +46,28 @@ describe('panelText', () => {
     expect(panelText(source)).toBe(expected);
   });
 
+  it.each([
+    ['SLA 99,9 %', 'SLA 99,9 %'],
+    ['Disponibilité 50 %', 'Disponibilité 50 %'],
+    ['50 % de disponibilité', '50 % de disponibilité'],
+    ['Taux de présence 80 %', 'Taux de présence 80 %'],
+    ['Temps partiel 80 %', 'Temps partiel 80 %'],
+    ['Mission SLA 99,9 % · 90/100', 'Mission SLA 99,9 %'],
+  ])('keeps the business percentage in %s', (source, expected) => {
+    expect(panelText(source)).toBe(expected);
+  });
+
+  it.each([
+    ['React 90 %', 'React'],
+    ['Score 85 %', ''],
+    ['Compatibilité 85 %', ''],
+    ['85 % de compatibilité', ''],
+    ['Lead 85 sur 100', 'Lead'],
+    ['Lead 85sur100', 'Lead'],
+  ])('still strips the rating figure in %s', (source, expected) => {
+    expect(panelText(source)).toBe(expected);
+  });
+
   it('falls back to a readable title when only a rating remains', () => {
     expect(missionRowSummary({ ...mission, title: '90/100' }, null).title).toBe(
       'Mission sans titre'
@@ -126,5 +148,33 @@ describe('MissionRow', () => {
     expect(summary.title).toBe('Lead');
     expect(summary.meta).toBe('Free-Work · télétravail complet · Hybride');
     expect(summary.technologies).toBe('React · Vue');
+  });
+});
+
+describe('MissionRow grade badge', () => {
+  it('does not style an unscored mission like a grade C mission', async () => {
+    const classes = async (score: number | null) => {
+      const target = document.createElement('div');
+      const component = mount(MissionRow, {
+        target,
+        props: {
+          mission: { ...mission, score, semanticScore: null, scoreBreakdown: null },
+          onInvestigate: () => {},
+        },
+      });
+      const badge = target.querySelector('[role="img"]')!;
+      const result = {
+        label: badge.getAttribute('aria-label'),
+        className: badge.getAttribute('class') ?? '',
+      };
+      await unmount(component);
+      return result;
+    };
+    const gradeC = await classes(44);
+    const unscored = await classes(null);
+    expect(gradeC.label).toBe('Note C');
+    expect(unscored.label).toBe('Non notée');
+    expect(unscored.className).not.toContain('bg-grade-c-bg');
+    expect(unscored.className).toContain('border-dashed');
   });
 });

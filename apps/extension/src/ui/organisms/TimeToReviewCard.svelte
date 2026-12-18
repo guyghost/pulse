@@ -99,9 +99,13 @@
     return `${sign}${formatHours(Math.abs(delta))} h`;
   }
 
-  function formatPointsDelta(delta: number): string {
+  /** Signed change in a count of missions (same unit as the « Non vues » value). */
+  function formatCountDelta(delta: number): string {
+    if (delta === 0) {
+      return '0';
+    }
     const sign = delta < 0 ? '\u2212' : '+';
-    return `${sign}${Math.round(Math.abs(delta) * 100)} pt`;
+    return `${sign}${Math.abs(delta)}`;
   }
 
   function formatDay(day: string): string {
@@ -191,8 +195,10 @@
       <TimeToReviewKpi
         label="Non vues"
         value={String(stats.unviewedCount)}
-        delta={stats.unviewed.delta === null ? null : formatPointsDelta(stats.unviewed.delta)}
-        improved={stats.unviewed.delta !== null && stats.unviewed.delta < 0}
+        delta={stats.unviewedCountDelta === null
+          ? null
+          : formatCountDelta(stats.unviewedCountDelta)}
+        improved={stats.unviewedCountDelta !== null && stats.unviewedCountDelta < 0}
       />
     </div>
 

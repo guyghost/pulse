@@ -32,6 +32,11 @@ export interface TimeToReviewResult {
   /** Share of unviewed missions in the current window (0..1). */
   unviewed: TimeToReviewPoint;
   unviewedCount: number;
+  /**
+   * Change in the number of unviewed missions versus the previous period
+   * (a count, same unit as `unviewedCount`); null without a previous period.
+   */
+  unviewedCountDelta: number | null;
   totalCount: number;
   series: TimeToReviewSeriesPoint[];
 }
@@ -189,6 +194,7 @@ export function computeTimeToReview(events: ReviewEventInput[], now: Date): Time
     p50: { value: p50Value, delta: deltaOrNull(p50Value, previousP50) },
     p95: { value: p95Value, delta: deltaOrNull(p95Value, previousP95) },
     unviewedCount: currentUnviewed,
+    unviewedCountDelta: previousTotal > 0 ? currentUnviewed - previousUnviewed : null,
     totalCount: currentTotal,
     unviewed: {
       value: unviewedValue,

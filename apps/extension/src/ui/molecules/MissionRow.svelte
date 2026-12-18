@@ -32,6 +32,9 @@
     D: 'bg-grade-d-bg text-grade-d-ink border border-border-control',
     F: 'bg-grade-f-bg text-grade-f-ink border border-border-control',
   };
+  // No grade: neutral outline, never the filled style of a real grade (C).
+  const UNSCORED_STYLE =
+    'border border-dashed border-border-control bg-surface-white text-panel-ink-secondary';
 
   function navigate(event: KeyboardEvent) {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
@@ -60,7 +63,7 @@
       aria-label={grade ? `Note ${grade}` : 'Non notée'}
       class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-[15px] font-bold {grade
         ? gradeStyle[grade]
-        : gradeStyle.C}"
+        : UNSCORED_STYLE}"
     >
       {grade ?? '—'}
     </span>

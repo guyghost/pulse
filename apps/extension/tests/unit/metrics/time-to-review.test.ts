@@ -220,6 +220,24 @@ describe('computeTimeToReview', () => {
     expect(result.unviewed.delta).toBeCloseTo(0.5, 10);
   });
 
+  it('exposes the change in unviewed mission count versus the previous period', () => {
+    const events = [
+      event('a', '2026-09-01T08:00:00Z', null), // courante : non vue
+      event('b', '2026-09-02T08:00:00Z', null), // courante : non vue
+      event('c', '2026-09-03T08:00:00Z', '2026-09-03T10:00:00Z'), // courante : vue
+      event('d', '2026-07-20T08:00:00Z', '2026-07-20T09:00:00Z'), // N-1 : vue
+      event('e', '2026-07-21T08:00:00Z', null), // N-1 : non vue
+    ];
+
+    const result = computeTimeToReview(events, NOW);
+
+    expect(result.unviewedCount).toBe(2);
+    expect(result.unviewedCountDelta).toBe(1);
+
+    const noPrevious = computeTimeToReview([event('cur', '2026-09-01T08:00:00Z', null)], NOW);
+    expect(noPrevious.unviewedCountDelta).toBeNull();
+  });
+
   it('respects invariant p50 ≤ p95 on the same population', () => {
     const events: ReviewEventInput[] = Array.from({ length: 25 }, (_, i) => {
       const day = `2026-09-0${(i % 9) + 1}`;

@@ -7,7 +7,7 @@
   const timeAgo = $derived(formatRelativeTime(lastScanAt, clock.now));
 </script>
 
-<span role="status" class="text-panel-min text-[var(--color-panel-muted)]">
+<span class="text-panel-min text-[var(--color-panel-muted)]">
   {isScanning
     ? 'Scan en cours…'
     : timeAgo

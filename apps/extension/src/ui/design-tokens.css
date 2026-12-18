@@ -106,6 +106,13 @@ textarea:focus:not(:focus-visible),
  * ================================================ */
 
 @layer components {
+  .panel-026-typography {
+    --text-micro: var(--text-panel-min);
+    --text-caption: var(--text-panel-min);
+    --text-micro--line-height: var(--text-panel-min--line-height);
+    --text-caption--line-height: var(--text-panel-min--line-height);
+  }
+
   .panel-shell {
     background: var(--color-page-canvas);
   }
@@ -135,4 +142,11 @@ textarea:focus:not(:focus-visible),
   .animation-delay-500 {
     animation-delay: 500ms;
   }
+}
+
+/* Feed aliases for the shared light panel tokens. */
+:root {
+  --color-panel-line: var(--color-panel-separator);
+  --color-panel-muted: var(--color-text-subtle);
+  --color-badge-new-bg: var(--color-panel-blue-tint);
 }

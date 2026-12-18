@@ -248,7 +248,7 @@ export function locationSentence(missionLocation: string | null, profileLocation
   }
 }
 
-const WORK_MODE_LABELS: Readonly<Record<RemoteType, string>> = {
+export const WORK_MODE_LABELS: Readonly<Record<RemoteType, string>> = {
   full: 'Remote',
   hybrid: 'Hybride',
   onsite: 'Sur site',
