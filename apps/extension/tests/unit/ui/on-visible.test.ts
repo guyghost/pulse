@@ -164,6 +164,55 @@ describe('onVisible', () => {
     expect(onSignal).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'elapsed' }));
   });
 
+  it.each([
+    { visible: 49, expected: { type: 'cancelled', at: 2_500 } },
+    { visible: 50, expected: { type: 'elapsed', at: 2_500, ratio: 0.5 } },
+    { visible: 100, expected: { type: 'elapsed', at: 2_500, ratio: 0.8 } },
+  ])(
+    'emits $expected.type when the scroller shows $visible% before an observer update',
+    ({ visible, expected }) => {
+      const scroller = document.body.appendChild(document.createElement('div'));
+      scroller.style.overflowY = 'auto';
+      vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 100, 200));
+      const row = scroller.appendChild(document.createElement('div'));
+      const onSignal = vi.fn();
+      onVisible(row, { onSignal });
+      MockObserver.instances[0].trigger({ isIntersecting: true, intersectionRatio: 0.8 });
+
+      vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, visible, 100, 100));
+      vi.advanceTimersByTime(DWELL_THRESHOLD_MS);
+
+      expect(onSignal.mock.calls.map(([signal]) => signal)).toEqual([
+        { type: 'started', at: 1_000, ratio: 0.8 },
+        expected,
+      ]);
+    }
+  );
+
+  it('combines horizontal clipping at the outer padding box with vertical scrolling', () => {
+    const outer = document.body.appendChild(document.createElement('div'));
+    outer.style.overflow = 'clip';
+    vi.spyOn(outer, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 200));
+    Object.defineProperties(outer, {
+      clientLeft: { value: 10 },
+      clientWidth: { value: 80 },
+      clientHeight: { value: 200 },
+    });
+    const inner = outer.appendChild(document.createElement('div'));
+    inner.style.overflowY = 'auto';
+    vi.spyOn(inner, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 40, 100, 160));
+    const row = inner.appendChild(document.createElement('div'));
+    vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 100));
+    const onSignal = vi.fn();
+    onVisible(row, { onSignal });
+    MockObserver.instances[0].trigger({ isIntersecting: true, intersectionRatio: 0.8 });
+
+    vi.advanceTimersByTime(DWELL_THRESHOLD_MS);
+
+    // 80% of the width and 60% of the height leave only 48% visible.
+    expect(onSignal).toHaveBeenLastCalledWith({ type: 'cancelled', at: 2_500 });
+  });
+
   it('does not start below the required intersection ratio', () => {
     const el = document.createElement('div');
     const onSignal = vi.fn();

@@ -23,6 +23,8 @@ interface DwellState {
 const dwellStates = new WeakMap<HTMLElement, DwellState>();
 let sharedObserver: IntersectionObserver | null = null;
 
+const clippingOverflow = new Set(['hidden', 'auto', 'scroll', 'clip', 'overlay']);
+
 function currentRatio(node: HTMLElement, lastRatio: number): number {
   if (!node.isConnected) {
     return 0;
@@ -33,11 +35,37 @@ function currentRatio(node: HTMLElement, lastRatio: number): number {
     // Layoutless environments (jsdom) have no measurable row or viewport.
     return viewport.clientWidth ? 0 : lastRatio;
   }
-  const width = viewport.clientWidth || window.innerWidth;
-  const height = viewport.clientHeight || window.innerHeight;
-  const visibleWidth = Math.max(0, Math.min(rect.right, width) - Math.max(0, rect.left));
-  const visibleHeight = Math.max(0, Math.min(rect.bottom, height) - Math.max(0, rect.top));
-  // The observer also accounts for clipping by scrollable ancestors.
+  const view = node.ownerDocument.defaultView ?? window;
+  let left = Math.max(0, rect.left);
+  let top = Math.max(0, rect.top);
+  let right = Math.min(rect.right, viewport.clientWidth || view.innerWidth);
+  let bottom = Math.min(rect.bottom, viewport.clientHeight || view.innerHeight);
+
+  // Scrolling can change the intersection before the observer queues a record.
+  for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+    const style = view.getComputedStyle(parent);
+    const clipsX = clippingOverflow.has(style.overflowX || style.overflow);
+    const clipsY = clippingOverflow.has(style.overflowY || style.overflow);
+    if (!clipsX && !clipsY) {
+      continue;
+    }
+    const bounds = parent.getBoundingClientRect();
+    const clientLeft = bounds.left + parent.clientLeft;
+    const clientTop = bounds.top + parent.clientTop;
+    // Layoutless DOMs may expose only the bounding rect.
+    const hasLayout = viewport.clientWidth || parent.clientWidth || parent.clientHeight;
+    if (clipsX) {
+      left = Math.max(left, clientLeft);
+      right = Math.min(right, hasLayout ? clientLeft + parent.clientWidth : bounds.right);
+    }
+    if (clipsY) {
+      top = Math.max(top, clientTop);
+      bottom = Math.min(bottom, hasLayout ? clientTop + parent.clientHeight : bounds.bottom);
+    }
+  }
+
+  const visibleWidth = Math.max(0, right - left);
+  const visibleHeight = Math.max(0, bottom - top);
   return Math.min(lastRatio, (visibleWidth * visibleHeight) / (rect.width * rect.height));
 }
 
