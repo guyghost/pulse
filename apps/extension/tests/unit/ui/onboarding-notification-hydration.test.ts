@@ -72,7 +72,7 @@ it('does not replace the explicit notification choice when stored preferences ar
   expect(controller.getSnapshot().notifyEnabled).toBe(true);
   resolve({
     enabled: false,
-    scoreThreshold: 85,
+    scoreThreshold: 83,
     minDailyRate: 0,
     requiredStacks: [],
     maxResults: 5,
@@ -84,6 +84,9 @@ it('does not replace the explicit notification choice when stored preferences ar
   await tick();
   expect(controller.getSnapshot().notifyEnabled).toBe(true);
   expect(toggle.getAttribute('aria-checked')).toBe('true');
-  expect(target.textContent).toContain('85/100');
+  expect(target.textContent?.replace(/\s+/g, ' ')).toContain(
+    'seuil actuel dans la tranche de note A'
+  );
+  expect(target.textContent).not.toContain('/100');
   await unmount(instance);
 });

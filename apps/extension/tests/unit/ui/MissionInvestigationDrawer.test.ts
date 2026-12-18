@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount, tick, unmount } from 'svelte';
 import MissionInvestigationDrawer from '../../../src/ui/organisms/MissionInvestigationDrawer.svelte';
 import type { Mission } from '$lib/core/types/mission';
+import { computeFinalBreakdown } from '$lib/core/scoring/final-score';
 
 const mission: Mission = {
   id: 'mission-investigation',
@@ -100,6 +101,39 @@ describe('MissionInvestigationDrawer modal focus', () => {
     expect(document.body.textContent).toContain('A');
     expect(document.body.textContent).not.toMatch(/\b90\b/);
     expect(document.body.textContent).not.toContain('/100');
+  });
+
+  it.each([
+    ['Compétences à 90 %', null],
+    ['Compatibilité 90/100', null],
+    ['Svelte présent dans le profil', 'Svelte présent dans le profil'],
+    [null, 'TypeScript dans le profil'],
+  ])('filters the semantic explanation before display (%s)', async (reason, expected) => {
+    const target = document.createElement('div');
+    document.body.appendChild(target);
+    const scoreBreakdown = computeFinalBreakdown(
+      90,
+      { stack: 90, tjm: 90, location: 90, remote: 90, seniorityBonus: 0, startDateBonus: 0 },
+      90,
+      reason
+    );
+    const instance = mount(MissionInvestigationDrawer, {
+      target,
+      props: {
+        mission: { ...mission, scoreBreakdown, semanticReason: 'TypeScript dans le profil' },
+      },
+    });
+    await tick();
+
+    const details = document.querySelector('[role="dialog"] details')?.textContent;
+    expect(details).toContain('Pourquoi cette note');
+    expect(details).not.toMatch(/%|\/100/);
+    if (expected) {
+      expect(details).toContain(expected);
+    } else {
+      expect(details).not.toContain('TypeScript dans le profil');
+    }
+    await unmount(instance);
   });
 
   it('garantit que durée, début et description complète vivent dans le drawer', async () => {

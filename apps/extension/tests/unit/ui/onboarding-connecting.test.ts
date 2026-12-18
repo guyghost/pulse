@@ -183,13 +183,19 @@ describe('OnboardingFlow — connecting (P0-B)', () => {
 });
 
 describe('OnboardingFlow — effective notification threshold', () => {
-  it('describes the stored numeric threshold without promising grade A', async () => {
+  it.each([
+    [83, 'A'],
+    [70, 'B'],
+  ] as const)('places threshold %i within grade %s', async (notificationThreshold, grade) => {
     const { target } = mountFlow(makeSnapshot({ phase: 'notifying', notifyEnabled: false }), {
-      notificationThreshold: 83,
+      notificationThreshold,
     });
     await tick();
-    expect(target.textContent).toContain('83/100');
-    expect(target.textContent).not.toContain('notée A');
+    expect(target.textContent?.replace(/\s+/g, ' ')).toContain(
+      `seuil actuel dans la tranche de note ${grade}`
+    );
+    expect(target.textContent).not.toContain('à partir de la note');
+    expect(target.textContent).not.toContain('/100');
     expect(target.querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('false');
   });
 
@@ -199,7 +205,8 @@ describe('OnboardingFlow — effective notification threshold', () => {
     });
     await tick();
     expect(target.textContent).toContain('Le seuil enregistré est indisponible');
-    expect(target.textContent).not.toContain('70/100');
+    expect(target.textContent?.replace(/\s+/g, ' ')).not.toContain('tranche de note');
+    expect(target.textContent).not.toContain('/100');
   });
 });
 

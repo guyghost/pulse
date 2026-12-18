@@ -7,6 +7,7 @@
   import { Badge } from '@pulse/ui';
   import { Icon } from '@pulse/ui';
   import { getMissionGrade } from '$lib/core/scoring/mission-grade';
+  import { safeSemanticReason } from '$lib/core/panel';
   import { missionRatePosition } from '$lib/core/scoring/mission-rate-position';
   import { missionCategoryLabel } from '$lib/core/classification/labels';
   import { scoreToGrade } from '$lib/core/types/score';
@@ -186,7 +187,9 @@
   const topMatchSignals = $derived(deriveTopMatchSignals(mission, { profileTjmMin }));
   const isTopMatch = $derived(topMatchSignals.isTopMatch);
   const semanticDisplayValue = $derived(mission.scoreBreakdown?.semantic ?? mission.semanticScore);
-  const semanticReason = $derived(mission.scoreBreakdown?.semanticReason ?? mission.semanticReason);
+  const semanticReason = $derived(
+    safeSemanticReason(mission.scoreBreakdown?.semanticReason ?? mission.semanticReason)
+  );
   const hasScoreDetails = $derived(
     mission.scoreBreakdown !== null ||
       mission.score !== null ||

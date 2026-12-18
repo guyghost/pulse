@@ -162,7 +162,39 @@ describe('hard constraint: no percentage, no score out of 100', () => {
     expect(containsScoreFigure('+12% vs plancher')).toBe(true);
     expect(containsScoreFigure('score 85/100')).toBe(true);
     expect(containsScoreFigure('85 sur 100')).toBe(true);
+    expect(containsScoreFigure('90/1000')).toBe(false);
+    expect(containsScoreFigure('90 sur 1000')).toBe(false);
     expect(containsScoreFigure('600 €/j, au-dessus du plancher')).toBe(false);
+  });
+
+  it.each([
+    '90sur100',
+    '90 sur100',
+    'Compatibilité (sur 100)',
+    'Compatibilité (sur100)',
+    'Compatibilité (pour cent)',
+    'Compatibilité : « sur 100 »',
+  ])('detects the compact or punctuated figure %s', (figure) => {
+    expect(containsScoreFigure(figure)).toBe(true);
+  });
+
+  it.each(['mesuresur 100', 'mesuresur100', 'rapportpour cent'])(
+    'ignores « sur 100 » or « pour cent » glued to a preceding letter (%s)',
+    (text) => {
+      expect(containsScoreFigure(text)).toBe(false);
+    }
+  );
+
+  it.each(['90/100pts', '90/100points', '90sur 100', '90pour cent', '90sur100'])(
+    'drops a semantic reason containing the compact figure %s',
+    (figure) => {
+      expect(safeSemanticReason(`Bonne adéquation, ${figure}`)).toBeNull();
+    }
+  );
+
+  it('ignores malformed historical reasons', () => {
+    expect(safeSemanticReason(90 as unknown as string)).toBeNull();
+    expect(safeSemanticReason({ text: 'Bonne adéquation' } as unknown as string)).toBeNull();
   });
 
   it('drops a semantic reason that carries a figure', () => {

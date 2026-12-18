@@ -4,6 +4,7 @@
   import type { ApplicationStatus } from '$lib/core/types/tracking';
   import { STATUS_LABELS } from '$lib/core/types/tracking';
   import { getMissionGrade, getMissionScore } from '$lib/core/scoring/mission-grade';
+  import { safeSemanticReason } from '$lib/core/panel';
   import { scoreToGrade } from '$lib/core/types/score';
   import { formatTJM } from '$lib/core/utils/format';
   import { modalFocus, requestModalClose } from '$lib/shell/ui/modal-focus';
@@ -114,6 +115,9 @@
 
   const score = $derived(getMissionScore(mission) ?? 0);
   const missionGrade = $derived(getMissionGrade(mission));
+  const semanticReason = $derived(
+    safeSemanticReason(mission.scoreBreakdown?.semanticReason ?? mission.semanticReason)
+  );
   const criteria = $derived(mission.scoreBreakdown?.criteria ?? null);
   const formattedStartDate = $derived(formatMissionDate(mission.startDate));
   const formattedPublishedAt = $derived(formatMissionDate(mission.publishedAt));
@@ -574,9 +578,9 @@
                     Note de base {scoreToGrade(mission.scoreBreakdown.deterministic)}. L’analyse
                     locale, quand elle existe, ajoute une hypothèse non bloquante.
                   </p>
-                  {#if mission.scoreBreakdown.semanticReason}
+                  {#if semanticReason}
                     <p class="mt-2 text-meta leading-5 text-blueprint-blue">
-                      {mission.scoreBreakdown.semanticReason}
+                      {semanticReason}
                     </p>
                   {/if}
                 {/if}
