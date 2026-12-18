@@ -118,6 +118,7 @@ aligné avec le build 0.2.5 :
 | Screenshot 2 — TJM     | `store-assets/screenshot-2-tjm.png`     | 1280×800 |
 | Screenshot 3 — Privacy | `store-assets/screenshot-3-privacy.png` | 1280×800 |
 | Promo tile             | `store-assets/promo-tile-440x280.png`   | 440×280  |
+| Marquee promotionnelle | `store-assets/marquee-1400x560.png`     | 1400×560 |
 | Icône 128px            | `static/icons/icon-128.png`             | 128×128  |
 
 ---
