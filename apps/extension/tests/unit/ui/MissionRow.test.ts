@@ -68,6 +68,27 @@ describe('panelText', () => {
     expect(panelText(source)).toBe(expected);
   });
 
+  it.each([
+    ['Mission sur 100 jours', 'Mission sur 100 jours'],
+    ['Mission /100', 'Mission /100'],
+    ['Taux de conversion 40 %', 'Taux de conversion 40 %'],
+    ['SLA garanti 99,9 %', 'SLA garanti 99,9 %'],
+    ['Marge brute 30 %', 'Marge brute 30 %'],
+  ])('keeps business phrases that are not ratings in %s', (source, expected) => {
+    expect(panelText(source)).toBe(expected);
+  });
+
+  it.each([
+    ['0% présentiel', 'sans présentiel'],
+    ['0 % onsite', 'sans présentiel'],
+    ['Présentiel 0 %', 'sans présentiel'],
+    ['100% présentiel', 'présentiel complet'],
+    ['30% présentiel', 'présentiel à 30 pour cent'],
+    ['Mission 0% sur site', 'Mission sans présentiel'],
+  ])('rewrites the onsite working condition %s', (source, expected) => {
+    expect(panelText(source)).toBe(expected);
+  });
+
   it('falls back to a readable title when only a rating remains', () => {
     expect(missionRowSummary({ ...mission, title: '90/100' }, null).title).toBe(
       'Mission sans titre'

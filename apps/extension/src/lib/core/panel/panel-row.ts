@@ -11,6 +11,17 @@ const PLATFORMS: Record<MissionSource, string> = {
   malt: 'Malt',
 };
 
+function onsiteCondition(_match: string, rate: string): string {
+  const value = Number(rate.replace(',', '.'));
+  if (value === 0) {
+    return 'sans présentiel';
+  }
+  if (value === 100) {
+    return 'présentiel complet';
+  }
+  return `présentiel à ${rate} pour cent`;
+}
+
 function remoteCondition(_match: string, rate: string): string {
   const value = Number(rate.replace(',', '.'));
   if (value === 0) {
@@ -35,7 +46,7 @@ const RATING_WORDS =
 const RATING_FIGURES: readonly RegExp[] = [
   // « 90/100 », « 90 sur 100 » and their Unicode slash variants.
   new RegExp(
-    `(?<![\\d.,])(?:${NUMBER}\\s*)?(?:[/⁄∕⧸]\\s*100(?!\\d)|(?<!\\p{L})sur\\s*100(?!\\d))`,
+    `(?<![\\d.,])${NUMBER}\\s*(?:[/⁄∕⧸]\\s*100(?!\\d)|(?<!\\p{L})sur\\s*100(?!\\d))`,
     'giu'
   ),
   // A percentage next to a rating word: « score 85 % », « 85 % de compatibilité ».
@@ -50,7 +61,7 @@ const RATING_FIGURES: readonly RegExp[] = [
   // Any other percentage, unless it is a business figure ("SLA 99,9 %",
   // "Disponibilité 50 %", "50 % de disponibilité"…), is treated as a rating.
   new RegExp(
-    `(?<!(?<!\\p{L})(?:${BUSINESS_WORDS})(?!\\p{L})\\s?(?:de\\s+|à\\s+|:\\s*)?)(?<![\\d.,])${NUMBER}\\s*${PERCENT}(?!\\s*(?:de\\s+|d[’']\\s*)?(?:${BUSINESS_WORDS})(?!\\p{L}))`,
+    `(?<!(?<!\\p{L})(?:${BUSINESS_WORDS})(?!\\p{L})(?:\\s+[\\p{L}’'-]+){0,3}\\s*(?:de\\s+|à\\s+|:\\s*)?)(?<![\\d.,])${NUMBER}\\s*${PERCENT}(?!\\s*(?:de\\s+|d[’']\\s*)?(?:${BUSINESS_WORDS})(?!\\p{L}))`,
     'giu'
   ),
 ];
@@ -75,6 +86,16 @@ export function panelText(text: string): string {
     .replace(
       /\b(?:télétravail|remote)\s*(?:à|:)?\s*(\d{1,3}(?:[.,]\d+)?)\s*[%٪]/giu,
       remoteCondition
+    );
+  // Onsite shares are working conditions too: resolve them before the rating cleanup.
+  result = result
+    .replace(
+      /(\d{1,3}(?:[.,]\d+)?)\s*[%٪]\s*(?:de\s+)?(?:présentiel|presentiel|onsite|sur\s+site)\b/giu,
+      onsiteCondition
+    )
+    .replace(
+      /\b(?:présentiel|presentiel|onsite|sur\s+site)\s*(?:à|:)?\s*(\d{1,3}(?:[.,]\d+)?)\s*[%٪]/giu,
+      onsiteCondition
     );
   for (const figure of RATING_FIGURES) {
     result = result.replace(figure, ' ');
