@@ -49,9 +49,9 @@ describe('P0 launch copy (Comex / Tor)', () => {
     expect(homePage).not.toContain('role="tablist"');
   });
 
-  it('uses the sealed short Store listing', () => {
+  it('uses the approved 0.2.6 short Store listing', () => {
     expect(storeListing).toContain(
-      'Radar freelance tech : 4 plateformes, 1 feed scoré, exécution navigateur. Local-first.'
+      '4 plateformes freelance, 1 seul feed dans Chrome. Missions notées de A à F selon ton profil. Gratuit, sans compte, local par défaut.'
     );
     expect(storeListing).not.toContain(
       'Radar freelance tech : 4 plateformes, 1 feed scoré, dashboard connecté optionnel. Exécution navigateur.'
