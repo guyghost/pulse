@@ -148,13 +148,17 @@ test.describe('Accessibility', () => {
   test('aria-expanded on collapsible sections', async ({ page }) => {
     const filterToggle = page.getByRole('button', { name: 'Afficher les filtres' });
     await expect(filterToggle).toHaveAttribute('aria-expanded', 'false');
-    await expect(filterToggle).toHaveAttribute('aria-controls');
+    // The filter sheet is not mounted while collapsed, so aria-controls only
+    // points to #filter-panel once the sheet is open.
+    await expect(filterToggle).not.toHaveAttribute('aria-controls');
 
     await filterToggle.click();
-    await expect(page.getByRole('button', { name: 'Masquer les filtres' })).toHaveAttribute(
-      'aria-expanded',
-      'true'
-    );
+    const expandedToggle = page.getByRole('button', {
+      name: 'Masquer les filtres',
+      includeHidden: true,
+    });
+    await expect(expandedToggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(expandedToggle).toHaveAttribute('aria-controls', 'filter-panel');
 
     // The panel must be visible
     const filterPanel = page.getByRole('dialog', { name: 'Filtrer les missions' });
