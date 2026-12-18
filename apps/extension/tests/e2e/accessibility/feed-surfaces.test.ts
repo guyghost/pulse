@@ -1,11 +1,13 @@
 import axe from 'axe-core';
 import { expect, test, type Page } from '@playwright/test';
+import { DEFAULT_CONNECTED_ALERT_PREFERENCES } from '../../../src/lib/core/types/alert-preferences';
 import {
   allMissionsToggle,
   feedSearchInput,
   missionCards,
   mockNoProfile,
   onboardingWelcomeHeading,
+  openOperationalDetails,
   seedSelectionFeed,
   setFeedState,
   SIDE_PANEL,
@@ -182,8 +184,85 @@ for (const incident of ['scan error', 'offline'] as const) {
     ).toBeVisible();
     await expect(page.getByTestId('operational-story-inline')).toHaveCount(0);
     await expect(page.getByTestId('feed-list-empty')).toHaveCount(1);
+    await expect(page.getByRole('button', { name: /Voir .* en cache/ })).toHaveCount(0);
   });
 }
+
+test('offline after an empty scan offers no cache action', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('__missionpulse_dev_missions', '[]'));
+  await page.goto(SIDE_PANEL);
+  await expect(page.getByRole('heading', { name: 'Aucune mission trouvée' })).toBeVisible();
+  await toggleOffline(page, true);
+  await expect(
+    page.getByRole('heading', { name: 'Pulse affiche les données en cache' })
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: /Voir .* en cache/ })).toHaveCount(0);
+});
+
+test('offline cache clears a search matching only a followed mission and keeps review open', async ({
+  page,
+}) => {
+  await seedSelectionFeed(page, 2);
+  await missionCards(page).first().click();
+  await page.getByRole('button', { name: 'Suivre', exact: true }).click();
+  await expect(missionCards(page)).toHaveCount(1);
+  const search = feedSearchInput(page);
+  await search.fill('Mission 1');
+  await expect(page.getByRole('heading', { name: 'Aucune mission à examiner' })).toBeVisible();
+  await toggleOffline(page, true);
+  await page.getByRole('button', { name: 'Voir la mission en cache' }).click();
+
+  await expect(search).toHaveValue('');
+  await expect(allMissionsToggle(page)).toHaveAttribute('aria-selected', 'false');
+  await expect(missionCards(page)).toContainText('Mission 2');
+  await expect(page.getByTestId('mission-feed')).toBeFocused();
+});
+
+test('offline cache clears filters then switches to all when review stays empty', async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      '__missionpulse_dev_favorites',
+      JSON.stringify({ 'selection-0': Date.now() })
+    )
+  );
+  await seedSelectionFeed(page, 1);
+  await missionCards(page).first().click();
+  await page.getByRole('button', { name: 'Suivre', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Tu as tout examiné' })).toBeVisible();
+  await page.keyboard.press('f');
+  await expect(page.getByRole('heading', { name: 'Aucune mission à examiner' })).toBeVisible();
+  await toggleOffline(page, true);
+  await page.getByRole('button', { name: 'Voir la mission en cache' }).click();
+
+  await expect(page.getByRole('button', { name: 'Afficher les filtres' })).toHaveText('Filtres');
+  await expect(allMissionsToggle(page)).toHaveAttribute('aria-selected', 'true');
+  await expect(missionCards(page)).toHaveCount(1);
+  await expect(page.getByTestId('mission-feed')).toBeFocused();
+});
+
+test('ready story counts only missions in the active segment', async ({ page }) => {
+  await page.addInitScript((defaults) => {
+    localStorage.setItem('__missionpulse_dev_seen', JSON.stringify(['selection-0', 'selection-1']));
+    localStorage.setItem(
+      '__missionpulse_dev_alert_preferences',
+      JSON.stringify({ ...defaults, enabled: false })
+    );
+  }, DEFAULT_CONNECTED_ALERT_PREFERENCES);
+  await seedSelectionFeed(page, 2);
+  await missionCards(page).first().click();
+  await page.getByRole('button', { name: 'Suivre', exact: true }).click();
+  await expect(missionCards(page)).toHaveCount(1);
+  await openOperationalDetails(page);
+
+  const hero = page.getByTestId('operational-story-inline');
+  await expect(hero).toContainText('1 mission disponible');
+  await expect(hero.getByRole('button')).toHaveAccessibleName('Voir la mission');
+  await allMissionsToggle(page).click();
+  await expect(hero).toContainText('2 missions disponibles');
+  await expect(hero.getByRole('button')).toHaveAccessibleName('Voir les 2 missions');
+});
 
 test('search keeps focus and editing filters restores focus to the empty heading', async ({
   page,

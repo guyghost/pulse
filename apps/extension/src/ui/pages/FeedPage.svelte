@@ -541,7 +541,8 @@
       brokenConnectorCount: page.visibleCount ? brokenConnectors.length : 0,
       firstBrokenConnectorName: brokenConnectors[0]?.connectorName ?? null,
       // Incidents describe the cache before triage. Suggestions target the active segment.
-      visibleCount: page.visibleCount,
+      visibleCount:
+        page.error || page.isOffline ? page.visibleCount : page.storyCounts.visibleCount,
       newCount: page.storyCounts.newCount,
       highScoreCount: page.storyCounts.highScoreCount,
       alertEnabled: page.alertPreferences.enabled,
@@ -746,8 +747,8 @@
       case 'offline-noop':
         return;
       case 'scroll-feed':
-        if (surfaceKind === 'emptyAllReviewed') {
-          page.setSegment('all');
+        if (page.isOffline) {
+          page.revealCachedMissions();
         } else if (feedStory.statusLabel === 'À traiter' && page.storyCounts.newCount > 0) {
           if (!page.showNewOnly) {
             page.toggleNewOnly();

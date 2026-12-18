@@ -1374,6 +1374,19 @@ export function createFeedPageState(
     exitStableNewQueue();
   }
 
+  function revealCachedMissions(): void {
+    if (segmentMissions.length > 0) {
+      return;
+    }
+    if (filterActive) {
+      clearAllFilters();
+    }
+    // Read the updated counts: clearing filters may have restored the review list.
+    if (counts.toReview === 0 && counts.all > 0) {
+      segment = 'all';
+    }
+  }
+
   function currentFilters(): FeedViewFilters {
     return {
       scoreFilterMode,
@@ -2301,6 +2314,7 @@ export function createFeedPageState(
     toggleCompare,
     clearComparison,
     clearAllFilters,
+    revealCachedMissions,
     applyFocusIntent,
     dismissFocus,
 
