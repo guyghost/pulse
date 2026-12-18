@@ -133,10 +133,10 @@ const FeedIdTimestampMapSchema = z
   .record(z.string().max(256), z.number().int().min(0))
   .refine(maxBytes(120_000), { message: 'Feed id map payload exceeds 120KB limit' });
 
-const SeenMissionIdsSchema = z
+const MissionIdsHistorySchema = z
   .array(z.string().min(1).max(256))
   .max(10_000)
-  .refine(maxBytes(160_000), { message: 'Seen mission ids payload exceeds 160KB limit' });
+  .refine(maxBytes(160_000), { message: 'Mission id history payload exceeds 160KB limit' });
 
 const FeedSortSchema = z.enum(['score', 'date', 'tjm', 'personalized']);
 
@@ -841,14 +841,19 @@ export const MessageSchemas = {
     type: z.literal('TJM_ANALYSIS_RESULT'),
     payload: z.object({ analysis: TJMSampleAnalysisSchema.nullable() }).strict(),
   }),
+  GET_NOTIFIED_MISSIONS: z.object({ type: z.literal('GET_NOTIFIED_MISSIONS') }),
+  NOTIFIED_MISSIONS_RESULT: z.object({
+    type: z.literal('NOTIFIED_MISSIONS_RESULT'),
+    payload: MissionIdsHistorySchema,
+  }),
   GET_SEEN_MISSIONS: z.object({ type: z.literal('GET_SEEN_MISSIONS') }),
   SEEN_MISSIONS_RESULT: z.object({
     type: z.literal('SEEN_MISSIONS_RESULT'),
-    payload: SeenMissionIdsSchema,
+    payload: MissionIdsHistorySchema,
   }),
   SAVE_SEEN_MISSIONS: z.object({
     type: z.literal('SAVE_SEEN_MISSIONS'),
-    payload: SeenMissionIdsSchema,
+    payload: MissionIdsHistorySchema,
   }),
   SEEN_MISSIONS_SAVED: z.object({
     type: z.literal('SEEN_MISSIONS_SAVED'),

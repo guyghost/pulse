@@ -10,11 +10,13 @@
  */
 import type { Mission } from '../../core/types/mission';
 import { getMissions } from '../storage/db';
-import { getSeenIds, saveSeenIds } from '../storage/seen-missions';
+import { withNotificationHistory, type NotificationHistory } from './notification-history';
 import { getConnectedAlertPreferences } from '../storage/connected-alert-preferences';
 import { recordAlertHistoryEntry } from '../storage/alert-history';
-import { filterSmartNotifications } from '../../core/scoring/smart-notification';
-import { markAsSeen } from '../../core/seen/mark-seen';
+import {
+  filterSmartNotifications,
+  type SmartNotificationCriteria,
+} from '../../core/scoring/smart-notification';
 import { createDeepLinkIntent } from '../../core/deep-link/deep-link-intent';
 import { clearDeepLinkIntent, setDeepLinkIntent } from '../storage/session-storage';
 import { isMutedUntilActive } from './notify-missions';
@@ -99,8 +101,7 @@ export interface DigestResult {
  * Send a daily digest notification with the top unseen missions.
  *
  * Loads stored missions from IndexedDB, selects the top unseen high-score
- * missions (max 3), and pushes a Chrome notification. Notified missions
- * are marked as seen so they won't reappear in future digests or scan alerts.
+ * missions (max 3), and records successful deliveries separately from reads.
  *
  * No-op if notifications are disabled, connected alerts are disabled,
  * or no qualifying missions exist.
@@ -139,37 +140,33 @@ export async function sendDailyDigest(
     return { sent: false, missionIds: [] };
   }
 
-  // Load seen IDs
-  let seenIds: string[] = [];
-  try {
-    seenIds = await getSeenIds();
-  } catch {
-    // proceed without seen filtering
-  }
-
-  // Filter criteria: connected prefs or settings defaults
-  const scoreThreshold = alertPrefs?.scoreThreshold ?? settings.notificationScoreThreshold;
-  const requiredStacks = alertPrefs?.requiredStacks ?? [];
-  const minTJM = alertPrefs?.minDailyRate ?? 0;
-
-  // Select top missions (pure Core filtering)
-  const topMissions = filterSmartNotifications(missions, seenIds, {
-    scoreThreshold,
-    requiredStacks,
-    minTJM,
+  const criteria = {
+    scoreThreshold: alertPrefs?.scoreThreshold ?? settings.notificationScoreThreshold,
+    requiredStacks: alertPrefs?.requiredStacks ?? [],
+    minTJM: alertPrefs?.minDailyRate ?? 0,
     maxResults: DIGEST_MAX_RESULTS,
-  });
+  };
+  return withNotificationHistory<DigestResult>({ sent: false, missionIds: [] }, (history) =>
+    deliverDigest(missions, criteria, history)
+  );
+}
 
+async function deliverDigest(
+  missions: Mission[],
+  criteria: SmartNotificationCriteria,
+  { excludedIds, recordDelivery }: NotificationHistory
+): Promise<DigestResult> {
+  const topMissions = filterSmartNotifications(missions, excludedIds, criteria);
   if (topMissions.length === 0) {
     return { sent: false, missionIds: [] };
   }
 
   // Build digest message
   const count = topMissions.length;
-  const title = count === 1 ? '📌 Top mission du jour' : `📌 Top ${count} missions du jour`;
+  const title = count === 1 ? 'Top mission du jour' : `Top ${count} missions du jour`;
   const message = topMissions
     .map((m) => {
-      const tjm = m.tjm ? ` — ${m.tjm}€/j` : '';
+      const tjm = m.tjm ? ` — ${m.tjm}\u00a0€/j` : '';
       return `• ${m.title}${tjm}`;
     })
     .join('\n');
@@ -201,13 +198,7 @@ export async function sendDailyDigest(
     return { sent: false, missionIds: [] };
   }
 
-  // Mark notified missions as seen so they don't reappear
-  try {
-    const updatedSeenIds = markAsSeen(seenIds, notifiedIds);
-    await saveSeenIds(updatedSeenIds);
-  } catch {
-    // Non-critical: missions may resurface in next digest
-  }
+  await recordDelivery(notifiedIds);
 
   // Record alert history entry for consistency with scan notifications
   try {
@@ -217,9 +208,9 @@ export async function sendDailyDigest(
       missionCount: count,
       missionIds: notifiedIds,
       missionTitles: topMissions.map((m) => m.title),
-      scoreThreshold,
-      minDailyRate: minTJM,
-      requiredStacks,
+      scoreThreshold: criteria.scoreThreshold,
+      minDailyRate: criteria.minTJM,
+      requiredStacks: criteria.requiredStacks,
       maxResults: DIGEST_MAX_RESULTS,
     });
   } catch {

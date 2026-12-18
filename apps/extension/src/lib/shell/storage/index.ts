@@ -8,6 +8,7 @@ export { getFavorites, saveFavorites, getHidden, saveHidden } from './favorites'
 
 // === Seen Missions (chrome.storage.local) ===
 export { getSeenIds, saveSeenIds } from './seen-missions';
+export { getNotifiedIds, saveNotifiedIds } from './notified-missions';
 
 // === Review Journal — Time to review (chrome.storage.local) ===
 export { getReviewJournal, journalFirstViews } from './review-journal';

@@ -158,6 +158,11 @@ textarea:focus:not(:focus-visible),
 }
 
 .dark .mission-list {
+  --color-badge-new-bg: color-mix(
+    in srgb,
+    var(--color-blueprint-blue) 15%,
+    var(--color-surface-white)
+  );
   --color-panel-selected: color-mix(
     in srgb,
     var(--color-blueprint-blue) 12%,

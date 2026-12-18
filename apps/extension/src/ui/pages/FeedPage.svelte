@@ -321,6 +321,7 @@
   let missionScrollTop = $state(0);
   let feedScrollContainer = $state<HTMLDivElement | null>(null);
   let missionFeedSection = $state<HTMLDivElement | null>(null);
+  let visibilityState = $state<DocumentVisibilityState>();
   let showComparison = $state(false);
   let showAdvancedControls = $state(false);
   let investigationMission = $state<(typeof page.displayMissions)[number] | null>(null);
@@ -515,10 +516,7 @@
     hidden: (id) => id in page.hidden,
     searchActive: () => Boolean(page.searchInputRef?.value ?? page.searchQuery),
     clearSearch: () => toolbar.clearSearch(),
-    openAnnouncement: (mission) => {
-      handleOpenExternalUrl(mission.url);
-      page.handleMissionSeen(mission.id);
-    },
+    openAnnouncement: (mission) => handleOpenExternalUrl(mission.url, mission.id),
     openSheet: openInvestigation,
     follow: (id) => void handleTrackingTransition(id, 'selected'),
     toggleHidden: page.handleHide,
@@ -842,10 +840,14 @@
     }
   }
 
-  function handleOpenExternalUrl(url: string): void {
-    openExternalUrl(url).catch(() =>
-      showToast('Impossible d’ouvrir la plateforme source.', 'error')
-    );
+  function handleOpenExternalUrl(url: string, missionId?: string): void {
+    openExternalUrl(url)
+      .then(() => {
+        if (missionId) {
+          page.handleMissionSeen(missionId);
+        }
+      })
+      .catch(() => showToast('Impossible d’ouvrir la plateforme source.', 'error'));
   }
 
   function cloneTrackingSnapshot(record: MissionTracking | undefined): MissionTracking | null {
@@ -962,6 +964,7 @@
         openSource: async () => {
           try {
             await openExternalUrl(mission.url);
+            page.handleMissionSeen(mission.id);
           } catch {
             throw new Error('Impossible d’ouvrir la plateforme source.');
           }
@@ -1162,6 +1165,8 @@
     feedScrollContainer?.scrollTo({ top: 0 });
   }
 </script>
+
+<svelte:document bind:visibilityState />
 
 <div class="feed-page panel-026-typography relative flex h-full min-h-0 flex-col bg-surface-white">
   <header class="shrink-0 border-b border-[var(--color-panel-line)] px-4 pt-1.5 pb-2.5">
@@ -1455,6 +1460,16 @@
             sortBy={page.sortBy}
             resetKey={page.missionListResetKey}
             stableQueueActive={page.stableQueueActive}
+            dwellPaused={!active ||
+              visibilityState === 'hidden' ||
+              Boolean(
+                (page.arrivalStackVisible && MissionArrivalStack && arrivalDrawerExpanded) ||
+                filterSheet ||
+                investigationMission ||
+                page.showShortcutsHelp ||
+                showComparison ||
+                activeTourStep
+              )}
             onMissionReadSignal={page.handleMissionReadSignal}
             userProfile={page.profile}
             triageProgress={showAdvancedControls ? triageProgress : null}
@@ -1582,7 +1597,7 @@
       trackingState={tracking?.state ?? 'loading'}
       trackingError={tracking?.error?.message ?? null}
       onClose={() => (investigationMission = null)}
-      onOpenLink={handleOpenExternalUrl}
+      onOpenLink={(url) => handleOpenExternalUrl(url, investigationMission?.id)}
       onToggleCompare={handleInvestigationToggleCompare}
       onHide={handleInvestigationHide}
       onSelectForTracking={handleInvestigationSelectForTracking}

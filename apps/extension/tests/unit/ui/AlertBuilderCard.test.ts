@@ -80,10 +80,18 @@ describe('AlertBuilderCard', () => {
     expect(text).toContain('2');
     expect(text).toContain('Éligibles');
     expect(text).toContain('Notifiées');
-    expect(text).toContain('1 mission déjà vue exclue du volume');
+    expect(text).toContain('1 mission déjà vue ou notifiée exclue du volume');
     expect(text).toContain('Note minimale');
     expect(text).toContain('Note B');
     expect(text).not.toMatch(/\b70\+/);
+  });
+
+  it('excludes notified missions from the preview without calling them read', async () => {
+    const target = mountCard({ notifiedMissionIds: ['a', 'seen'] });
+    await tick();
+    expect(target.textContent).toContain('2 missions déjà vues ou notifiées exclues du volume');
+    expect(target.textContent).toContain('cette alerte notifierait 1 mission');
+    expect(target.textContent).not.toContain('hors notification');
   });
 
   it('shows temporary mute state without losing alert criteria', async () => {

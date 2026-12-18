@@ -135,6 +135,22 @@ describe('filterSmartNotifications', () => {
     expect(result).toEqual([]);
   });
 
+  it('counts overlapping reads and deliveries once and excludes both before the limit', () => {
+    const preview = summarizeSmartNotificationPreview(
+      missions,
+      ['a', 'c'],
+      DEFAULT_SMART_CRITERIA,
+      ['a', 'b']
+    );
+    expect(preview).toEqual({
+      totalMissions: 4,
+      excludedCount: 3,
+      matchingCount: 1,
+      notifyCount: 1,
+      limitedCount: 0,
+    });
+  });
+
   it('summarizes current alert volume before applying the max results limit', () => {
     const preview = summarizeSmartNotificationPreview(missions, ['d'], {
       scoreThreshold: 60,
@@ -145,7 +161,7 @@ describe('filterSmartNotifications', () => {
 
     expect(preview).toEqual({
       totalMissions: 4,
-      seenCount: 1,
+      excludedCount: 1,
       matchingCount: 3,
       notifyCount: 2,
       limitedCount: 1,

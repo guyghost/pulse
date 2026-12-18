@@ -51,6 +51,7 @@ import { waitForScanRecovery } from './scan-recovery';
 import { rescoreStoredMissions } from '../lib/shell/scan/rescore';
 import { withServiceWorkerKeepalive } from '../lib/shell/utils/keepalive';
 import { getConnectorIds, getConnectorsMeta } from '../lib/shell/connectors/index';
+import { getNotifiedIds } from '../lib/shell/storage/notified-missions';
 import { getSeenIds, saveSeenIds } from '../lib/shell/storage/seen-missions';
 import { getFavorites, saveFavorites, getHidden, saveHidden } from '../lib/shell/storage/favorites';
 import {
@@ -65,7 +66,6 @@ import {
   consumeDeepLinkIntent,
   saveScanCheckpoint,
 } from '../lib/shell/storage/session-storage';
-import { markAsSeen } from '../lib/core/seen/mark-seen';
 import {
   notifyHighScoreMissions,
   setupNotificationClickHandler,
@@ -975,24 +975,11 @@ async function executeAcceptedScanOperation(
       // whose deterministic score is below the configured threshold but whose
       // fused semantic score exceeds it are still notified. When enrichment is
       // skipped (default profile or no Prompt API), notifications fall back to
-      // deterministic scores. Only unseen missions are passed, matching the
-      // pre-enrichment contract; notifyHighScoreMissions persists its focus
-      // intent before showing Chrome's notification, so a fast click cannot
-      // race ahead of that write.
+      // deterministic scores. Both passes share the delivery filter, so the
+      // second pass excludes missions already notified by the first.
       try {
         if (result.missions.length > 0 && !operation.controller.signal.aborted) {
-          const notifySeenIds = await getSeenIds();
-          const notifySeenSet = new Set(notifySeenIds);
-          const notifiableMissions = result.missions.filter((m) => !notifySeenSet.has(m.id));
-          if (notifiableMissions.length > 0) {
-            const notification = await notifyHighScoreMissions(
-              notifiableMissions,
-              settingsSnapshot
-            );
-            if (notification.shown && notification.notifiedMissionIds.length > 0) {
-              await saveSeenIds(markAsSeen(notifySeenIds, notification.notifiedMissionIds));
-            }
-          }
+          await notifyHighScoreMissions(result.missions, settingsSnapshot);
         }
       } catch (notifyError) {
         if (!operation.controller.signal.aborted) {
@@ -1288,20 +1275,13 @@ async function persistPostCommitEffects(
       return;
     }
 
-    // Unseen missions feed the notification filter. The icon badge must mirror
-    // that notifiable differential (high-score / smart-alert matches), not the
-    // raw unseen pool — otherwise a first scan of ~1000 missions badges "1000"
-    // while the Chrome notification correctly reports only ~2 new ones.
-    const seenIds = await getSeenIds();
-    const seenSet = new Set(seenIds);
-    const newMissions = missions.filter((m) => !seenSet.has(m.id));
-
-    const notification =
-      newMissions.length > 0
-        ? await notifyHighScoreMissions(newMissions, settingsSnapshot)
-        : { shown: false, notifiedMissionIds: [], notifiableMissionIds: [] };
-
-    const badgeCount = notification.notifiableMissionIds.length;
+    // The sender excludes seen and previously notified missions before scoring.
+    // Badge the eligible set even when Chrome delivery is rate-limited.
+    const { notifiableMissionIds } = await notifyHighScoreMissions(missions, settingsSnapshot);
+    if (notifiableMissionIds === null) {
+      return;
+    }
+    const badgeCount = notifiableMissionIds.length;
     if (badgeCount > 0) {
       await setNewMissionCount(badgeCount);
       await chrome.action.setBadgeText({ text: String(badgeCount) });
@@ -1309,12 +1289,6 @@ async function persistPostCommitEffects(
       await chrome.action.setBadgeTextColor({ color: '#ffffff' });
     } else {
       await clearNewMissionBadge();
-    }
-
-    // notifyHighScoreMissions persists its focus intent before showing Chrome's
-    // notification, so a fast click cannot race ahead of that write.
-    if (notification.shown && notification.notifiedMissionIds.length > 0) {
-      await saveSeenIds(markAsSeen(seenIds, notification.notifiedMissionIds));
     }
   } catch {
     // Badge projection is non-critical after commit. High-score notifications
@@ -1743,6 +1717,18 @@ chrome.runtime.onMessage.addListener((rawMessage: unknown, _sender, sendResponse
         .catch((err) => {
           console.warn('[MissionPulse] GET_ALERT_HISTORY error:', err);
           sendResponse({ type: 'ALERT_HISTORY_RESULT', payload: [] });
+        });
+      return true;
+    }
+
+    if (message.type === 'GET_NOTIFIED_MISSIONS') {
+      getNotifiedIds()
+        .then((notifiedIds) => {
+          sendResponse({ type: 'NOTIFIED_MISSIONS_RESULT', payload: notifiedIds });
+        })
+        .catch((err) => {
+          console.warn('[MissionPulse] GET_NOTIFIED_MISSIONS error:', err);
+          sendResponse({ type: 'NOTIFIED_MISSIONS_RESULT', payload: [] });
         });
       return true;
     }

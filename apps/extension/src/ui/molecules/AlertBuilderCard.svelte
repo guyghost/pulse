@@ -14,6 +14,7 @@
     availableStacks = [],
     previewMissions = [],
     seenMissionIds = [],
+    notifiedMissionIds = [],
     history = [],
     isSaving = false,
     onSave,
@@ -22,6 +23,7 @@
     availableStacks?: string[];
     previewMissions?: Mission[];
     seenMissionIds?: string[];
+    notifiedMissionIds?: string[];
     history?: AlertHistoryEntry[];
     isSaving?: boolean;
     onSave?: (preferences: ConnectedAlertPreferences) => void;
@@ -74,12 +76,17 @@
   );
 
   const alertPreview = $derived.by(() =>
-    summarizeSmartNotificationPreview(previewMissions, seenMissionIds, {
-      scoreThreshold,
-      requiredStacks,
-      minTJM: minDailyRate,
-      maxResults,
-    })
+    summarizeSmartNotificationPreview(
+      previewMissions,
+      seenMissionIds,
+      {
+        scoreThreshold,
+        requiredStacks,
+        minTJM: minDailyRate,
+        maxResults,
+      },
+      notifiedMissionIds
+    )
   );
 
   const alertPreviewText = $derived.by(() => {
@@ -96,7 +103,7 @@
     }
 
     if (alertPreview.notifyCount === 0) {
-      return 'Avec vos données actuelles, aucune mission non vue ne franchirait ces critères.';
+      return 'Avec vos données actuelles, aucune mission ne déclencherait cette alerte.';
     }
 
     const missionLabel = `${alertPreview.notifyCount} mission${alertPreview.notifyCount > 1 ? 's' : ''}`;
@@ -108,12 +115,10 @@
     return `Avec vos données actuelles, cette alerte notifierait ${missionLabel}.${limitLabel}`;
   });
 
-  const alertPreviewSeenText = $derived.by(() => {
-    const missionLabel = `${alertPreview.seenCount} mission${alertPreview.seenCount > 1 ? 's' : ''}`;
-    const seenLabel = `déjà vue${alertPreview.seenCount > 1 ? 's' : ''}`;
-    const excludedLabel = `exclue${alertPreview.seenCount > 1 ? 's' : ''}`;
-
-    return `${missionLabel} ${seenLabel} ${excludedLabel} du volume.`;
+  const alertPreviewExcludedText = $derived.by(() => {
+    const missionLabel = `${alertPreview.excludedCount} mission${alertPreview.excludedCount > 1 ? 's' : ''}`;
+    const suffix = alertPreview.excludedCount > 1 ? 's' : '';
+    return `${missionLabel} déjà vue${suffix} ou notifiée${suffix} exclue${suffix} du volume.`;
   });
 
   const recentAlertHistory = $derived(history.slice(0, 3));
@@ -425,8 +430,8 @@
         <p class="mt-0.5 eyebrow">Notifiées</p>
       </div>
     </div>
-    {#if alertPreview.seenCount > 0}
-      <p class="mt-2 text-micro leading-4 text-text-muted">{alertPreviewSeenText}</p>
+    {#if alertPreview.excludedCount > 0}
+      <p class="mt-2 text-micro leading-4 text-text-muted">{alertPreviewExcludedText}</p>
     {/if}
   </div>
 

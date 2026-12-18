@@ -1,9 +1,16 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import {
+  sendDailyDigest,
   nextDigestTime,
   DIGEST_HOUR,
   scheduleDailyDigestAlarm,
 } from '../../../src/lib/shell/notifications/daily-digest';
+
+import { getMissions } from '$lib/shell/storage/db';
+import { DEFAULT_SETTINGS } from '$lib/shell/storage/chrome-storage';
+import { generateMockMission } from '../../fixtures/large-dataset';
+
+vi.mock('$lib/shell/storage/db', () => ({ getMissions: vi.fn() }));
 
 const registeredAlarms = new Map<string, chrome.alarms.AlarmCreateInfo>();
 const alarms = {
@@ -170,5 +177,58 @@ describe('scheduleDailyDigestAlarm', () => {
       code: 'DIGEST_ALARM_READBACK_MISMATCH',
     });
     expect(alarms.clear).toHaveBeenCalledWith('daily-digest');
+  });
+});
+
+describe('sendDailyDigest with local histories', () => {
+  it('formats two remaining missions and never alerts them again on the next day', async () => {
+    const local: Record<string, unknown> = {
+      seenMissionIds: ['legacy'],
+      notifiedMissionIds: ['scan'],
+    };
+    const create = vi.fn();
+    vi.stubGlobal('chrome', {
+      alarms,
+      notifications: { create },
+      storage: {
+        local: {
+          get: async () => ({ ...local }),
+          set: async (data: Record<string, unknown>) => Object.assign(local, data),
+        },
+        session: { set: vi.fn() },
+      },
+    });
+    const snapshot = {
+      settings: DEFAULT_SETTINGS,
+      onboardingCompleted: true,
+      revision: 1,
+      generation: 1,
+    };
+    vi.mocked(getMissions).mockResolvedValue(
+      ['scan', 'legacy', 'React', 'Svelte'].map((id, i) => ({
+        ...generateMockMission(i),
+        id,
+        title: id,
+        tjm: i === 2 ? 750 : null,
+        score: 98 - i,
+        scoreBreakdown: null,
+        semanticScore: null,
+      }))
+    );
+    expect(await sendDailyDigest(snapshot)).toEqual({
+      sent: true,
+      missionIds: ['React', 'Svelte'],
+    });
+    expect(create).toHaveBeenCalledWith(
+      'daily-digest',
+      expect.objectContaining({
+        title: 'Top 2 missions du jour',
+        message: '• React — 750\u00a0€/j\n• Svelte',
+      })
+    );
+    expect(local.notifiedMissionIds).toEqual(['scan', 'React', 'Svelte']);
+    expect(local.seenMissionIds).toEqual(['legacy']);
+    expect(await sendDailyDigest(snapshot)).toEqual({ sent: false, missionIds: [] });
+    expect(create).toHaveBeenCalledTimes(1);
   });
 });

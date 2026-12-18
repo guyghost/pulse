@@ -24,7 +24,12 @@
     saveAlertPreferences,
   } from '$lib/shell/facades/alert-preferences.facade';
   import type { AlertHistoryEntry } from '$lib/core/types/alert-history';
-  import { getFavorites, getMissions, getSeenIds } from '$lib/shell/facades/feed-data.facade';
+  import {
+    getFavorites,
+    getMissions,
+    getNotifiedIds,
+    getSeenIds,
+  } from '$lib/shell/facades/feed-data.facade';
   import { getConnectionStore } from '$lib/state/connection-singleton.svelte';
   import PlatformAccountsPanel from '../organisms/PlatformAccountsPanel.svelte';
   import { features } from '$lib/state/features.svelte';
@@ -123,6 +128,7 @@
   let alertPreferencesReady = $state(false);
   let favoriteExportCount = $state(0);
   let alertPreviewMissions = $state<Mission[]>([]);
+  let alertPreviewNotifiedIds = $state<string[]>([]);
   let alertPreviewSeenIds = $state<string[]>([]);
   let alertHistory = $state<AlertHistoryEntry[]>([]);
   let aiSettingsSection: HTMLElement | null = $state(null);
@@ -138,19 +144,27 @@
     refreshPromise = (async () => {
       dataStatus = 'refreshing';
       try {
-        const [storedAlertPreferences, favorites, missions, seenIds, storedAlertHistory] =
-          await Promise.all([
-            getAlertPreferences(),
-            getFavorites(),
-            getMissions(),
-            getSeenIds(),
-            getAlertHistory(),
-          ]);
+        const [
+          storedAlertPreferences,
+          favorites,
+          missions,
+          seenIds,
+          notifiedIds,
+          storedAlertHistory,
+        ] = await Promise.all([
+          getAlertPreferences(),
+          getFavorites(),
+          getMissions(),
+          getSeenIds(),
+          getNotifiedIds(),
+          getAlertHistory(),
+        ]);
         alertPreferences = storedAlertPreferences;
         alertPreferencesReady = true;
         favoriteExportCount = Object.keys(favorites).length;
         alertPreviewMissions = missions;
         alertPreviewSeenIds = seenIds;
+        alertPreviewNotifiedIds = notifiedIds;
         alertHistory = storedAlertHistory;
         dataStatus = 'ready';
       } catch (error) {
@@ -680,6 +694,7 @@
       availableStacks={settings.profileKeywords}
       previewMissions={alertPreviewMissions}
       seenMissionIds={alertPreviewSeenIds}
+      notifiedMissionIds={alertPreviewNotifiedIds}
       history={alertHistory}
       isSaving={isSavingAlertPreferences || !alertPreferencesReady}
       onSave={handleSaveAlertPreferences}

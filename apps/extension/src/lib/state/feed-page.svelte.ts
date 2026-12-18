@@ -1026,7 +1026,9 @@ export function createFeedPageState(
   }
 
   function handleMissionReadSignal(missionId: string, signal: MissionDwellSignal): void {
-    if (!stableQueueActive) {
+    // A notification can focus a row outside the frozen arrival queue. The
+    // queue ignores signals for non-members, but the panel still shows them.
+    if (!stableQueueIds?.has(missionId)) {
       const result = reduceDwell(defaultDwellState, toDwellEvent(missionId, signal), {
         mode: 'default',
         seenIds: seenSet,

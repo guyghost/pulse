@@ -143,6 +143,8 @@ export type BridgeMessage =
     }
   | { type: 'TJM_DATA_UPDATED' }
   | { type: 'TJM_ANALYSIS_RESULT'; payload: { analysis: TJMSampleAnalysis | null } }
+  | { type: 'GET_NOTIFIED_MISSIONS' }
+  | { type: 'NOTIFIED_MISSIONS_RESULT'; payload: string[] }
   | { type: 'GET_SEEN_MISSIONS' }
   | { type: 'SEEN_MISSIONS_RESULT'; payload: string[] }
   | { type: 'SAVE_SEEN_MISSIONS'; payload: string[] }

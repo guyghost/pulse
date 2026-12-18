@@ -13,6 +13,7 @@
   const {
     mission,
     isSeen = false,
+    dwellPaused = false,
     profile = null,
     id,
     blockId,
@@ -21,6 +22,7 @@
   }: {
     mission: Mission;
     isSeen?: boolean;
+    dwellPaused?: boolean;
     profile?: Pick<UserProfile, 'remote' | 'tjmMin'> | null;
     id: string;
     blockId?: string;
@@ -54,7 +56,7 @@
   aria-selected={Boolean(blockId)}
   aria-controls={blockId}
   aria-label={label}
-  use:onVisible={{ disabled: isSeen, onSignal: (signal) => onReadSignal?.(signal) }}
+  use:onVisible={{ disabled: isSeen || dwellPaused, onSignal: (signal) => onReadSignal?.(signal) }}
   class="grid grid-cols-[auto_minmax(0,1fr)_auto] w-full min-h-[77px] items-start gap-x-3 px-4 py-2.5 text-left text-panel-min {blockId
     ? 'bg-panel-selected'
     : 'border-b border-[var(--color-panel-line)] bg-surface-white hover:bg-page-canvas'}"
@@ -65,7 +67,7 @@
     <span data-testid="mission-title" class="truncate">{summary.title}</span>
     {#if !isSeen}
       <span
-        class="shrink-0 rounded-[5px] bg-[var(--color-badge-new-bg)] px-1.5 text-panel-min leading-[18px] text-link-secondary"
+        class="shrink-0 rounded-[5px] bg-[var(--color-badge-new-bg)] px-1.5 text-panel-min leading-[18px] text-[var(--color-panel-blue-text)]"
       >
         {NEW_BADGE_LABEL}
       </span>

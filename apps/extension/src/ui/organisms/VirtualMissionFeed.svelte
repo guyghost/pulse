@@ -26,6 +26,7 @@
     sortBy = 'score',
     resetKey = '',
     stableQueueActive = false,
+    dwellPaused = false,
     onMissionReadSignal,
     selection,
     followPending = false,
@@ -46,6 +47,7 @@
     sortBy?: 'score' | 'date' | 'tjm' | 'personalized';
     resetKey?: string;
     stableQueueActive?: boolean;
+    dwellPaused?: boolean;
     onMissionReadSignal?: (id: string, signal: MissionDwellSignal) => void;
     selection: FeedSelection;
     followPending?: boolean;
@@ -232,6 +234,7 @@
               id={optionId(mission.id)}
               blockId={selected && mountedSelection === mission.id ? blockId : undefined}
               isSeen={seenSet.has(mission.id)}
+              {dwellPaused}
               profile={userProfile}
               onReadSignal={(signal) => onMissionReadSignal?.(mission.id, signal)}
               onSelect={() => {

@@ -235,3 +235,120 @@ test('default feed also marks a continuously visible row seen', async ({ page })
   await expect(row.getByText('Nouveau')).toHaveCount(0, { timeout: 4000 });
   await expect(row).toHaveAttribute('aria-selected', 'false');
 });
+
+test('a notified mission keeps Nouveau until a continuous read in the panel', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('__missionpulse_dev_notified', JSON.stringify(['selection-19']));
+    localStorage.setItem('__missionpulse_dev_seen', JSON.stringify(['selection-0']));
+  });
+  await seedSelectionFeed(page, 20);
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  const history = () =>
+    page.evaluate(() => chrome.storage.local.get(['seenMissionIds', 'notifiedMissionIds']));
+  const row = missionCards(page).last();
+  const badge = row.getByText('Nouveau', { exact: true });
+  await expect(missionCards(page).first().getByText('Nouveau')).toHaveCount(0);
+  await expect(row).not.toBeInViewport();
+  await page.evaluate(async () => {
+    await chrome.storage.session.set({
+      deepLinkIntent: {
+        focusMissionIds: ['selection-19'],
+        source: 'digest',
+        triggeredAt: Date.now(),
+      },
+    });
+    await chrome.runtime.sendMessage({ type: 'NOTIFICATION_CLICKED' });
+  });
+  await expect(page.getByTestId('focus-lens-banner')).toBeVisible();
+  await expect(missionCards(page)).toHaveCount(1);
+  await expect(row).toContainText('Mission 20');
+  await expect(row).toBeInViewport({ ratio: 0.5 });
+  await expect(badge).toBeVisible();
+  expect(
+    await badge.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+  ).toBeGreaterThanOrEqual(12);
+  await page.clock.runFor(1499);
+  expect((await history()).seenMissionIds).not.toContain('selection-19');
+  await expect(badge).toBeVisible();
+  await page.clock.runFor(200);
+  await expect(badge).toHaveCount(0);
+  const stored = await history();
+  expect(stored.seenMissionIds).toContain('selection-19');
+  expect(stored.notifiedMissionIds).toEqual(['selection-19']);
+});
+
+test('the detail sheet marks its mission read and interrupts dwell for covered rows', async ({
+  page,
+}) => {
+  await seedSelectionFeed(page, 20);
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  const rows = missionCards(page);
+  await rows.last().click();
+  await why(page).getByRole('link', { name: 'Voir la fiche' }).click();
+  await expect(page.getByRole('dialog', { name: 'Investigation mission' })).toBeVisible();
+  await page.clock.runFor(2000);
+  await page.keyboard.press('Escape');
+  await expect(rows.last().getByText('Nouveau')).toHaveCount(0);
+  const other = rows.nth(18);
+  await expect(other).toBeInViewport({ ratio: 0.5 });
+  await expect(other.getByText('Nouveau')).toBeVisible();
+  await page.clock.runFor(1800);
+  await expect(other.getByText('Nouveau')).toHaveCount(0);
+});
+
+test('the expanded arrival drawer interrupts dwell until it closes', async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 800 });
+  await seedSelectionFeed(page, 20);
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  await page.evaluate(async () => {
+    const { payload } = await chrome.runtime.sendMessage({ type: 'GET_FEED_MISSIONS' });
+    await chrome.runtime.sendMessage({
+      type: 'MISSIONS_UPDATED',
+      projection: 'cold-only',
+      payload: [{ ...payload[0], id: 'new-arrival' }],
+    });
+  });
+  const stack = page.getByTestId('mission-arrival-stack');
+  const trigger = stack.getByRole('button', { name: /^Ouvrir/ });
+  await expect(trigger).toBeVisible();
+  const row = missionCards(page).last();
+  const badge = row.getByText('Nouveau', { exact: true });
+  await row.scrollIntoViewIfNeeded();
+  await expect(row).toBeInViewport({ ratio: 0.5 });
+  await expect(badge).toBeVisible();
+  await page.clock.runFor(500);
+  await trigger.click();
+  await expect(stack.getByTestId('arrival-drawer-heading')).toBeVisible();
+  await page.clock.runFor(2000);
+  await expect(row).toBeInViewport({ ratio: 0.5 });
+  await expect(badge).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeVisible();
+  await expect(row).toBeInViewport({ ratio: 0.5 });
+  await page.clock.runFor(1499);
+  await expect(badge).toBeVisible();
+  await page.clock.runFor(200);
+  await expect(badge).toHaveCount(0);
+});
+
+test('a failed announcement opening does not mark the row read', async ({ page }) => {
+  await seedSelectionFeed(page, 20);
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  await page.evaluate(() => {
+    const original = chrome.runtime.sendMessage.bind(chrome.runtime);
+    chrome.runtime.sendMessage = async (request: unknown) =>
+      (request as { type: string }).type === 'OPEN_EXTERNAL_URL'
+        ? { type: 'EXTERNAL_URL_OPENED', payload: { opened: false } }
+        : original(request);
+  });
+  const row = missionCards(page).last();
+  await row.click();
+  await page.keyboard.press('Enter');
+  await page.clock.runFor(200);
+  await expect(page.getByText('Impossible d’ouvrir la plateforme source.').first()).toBeVisible();
+  await expect(row.getByText('Nouveau')).toBeVisible();
+});

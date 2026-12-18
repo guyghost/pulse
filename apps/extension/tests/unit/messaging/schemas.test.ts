@@ -775,6 +775,9 @@ describe('validateMessage — feed local data bridge', () => {
     expect(validateMessage({ type: 'GET_FEED_SORT' }).valid).toBe(true);
     expect(validateMessage({ type: 'GET_FEED_SAVED_VIEWS' }).valid).toBe(true);
     expect(validateMessage({ type: 'GET_SEEN_MISSIONS' }).valid).toBe(true);
+    expect(validateMessage({ type: 'GET_NOTIFIED_MISSIONS' }).valid).toBe(true);
+    expect(validateMessage({ type: 'NOTIFIED_MISSIONS_RESULT', payload: ['a'] }).valid).toBe(true);
+    expect(validateMessage({ type: 'NOTIFIED_MISSIONS_RESULT', payload: [42] }).valid).toBe(false);
     expect(validateMessage({ type: 'GET_PERSISTED_CONNECTOR_STATUSES' }).valid).toBe(true);
   });
 
