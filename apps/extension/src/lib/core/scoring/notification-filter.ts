@@ -14,27 +14,26 @@ const bestScore = (mission: Mission): number | null => getMissionScore(mission);
  * Filters missions that should trigger a notification.
  *
  * A mission is notifiable if:
- * 1. It's not in the list of already seen IDs
+ * 1. It's not in the list of seen or previously notified IDs
  * 2. It has a score >= the threshold (semantic score preferred)
  *
  * Pure function: no I/O, no async, no side effects.
  *
  * @param missions - All missions from the scan
- * @param seenIds - IDs of missions the user has already seen
+ * @param excludedIds - IDs already seen or notified
  * @param scoreThreshold - Minimum score to trigger notification (0-100)
  * @returns Missions sorted by best score (highest first) that meet notification criteria
  */
 export const filterNotifiableMissions = (
   missions: Mission[],
-  seenIds: string[],
+  excludedIds: string[],
   scoreThreshold: number
 ): Mission[] => {
-  const seenSet = new Set(seenIds);
+  const excludedSet = new Set(excludedIds);
 
   return missions
     .filter((mission) => {
-      // Must not have been seen
-      if (seenSet.has(mission.id)) {
+      if (excludedSet.has(mission.id)) {
         return false;
       }
 

@@ -647,6 +647,7 @@ describe('background auto-scan notifications', () => {
       maxSemanticPerScan: 10,
       notificationScoreThreshold: 70,
     });
+    delete chromeLocalStore.notifiedMissionIds;
     getSeenIds.mockResolvedValue(['already-seen']);
     saveSeenIds.mockResolvedValue(undefined);
     const missions = [
@@ -817,6 +818,19 @@ describe('background auto-scan notifications', () => {
     );
   });
 
+  it('reads delivery history separately for the settings preview', async () => {
+    chromeLocalStore.notifiedMissionIds = ['digest-id'];
+    const respond = vi.fn();
+    expect(messageListener?.({ type: 'GET_NOTIFIED_MISSIONS' }, {}, respond)).toBe(true);
+    await vi.waitFor(() =>
+      expect(respond).toHaveBeenCalledWith({
+        type: 'NOTIFIED_MISSIONS_RESULT',
+        payload: ['digest-id'],
+      })
+    );
+    expect(getSeenIds).not.toHaveBeenCalled();
+  });
+
   it('reschedules the digest from finally when digest delivery rejects', async () => {
     sendDailyDigest.mockRejectedValueOnce(new Error('digest storage unavailable'));
 
@@ -910,6 +924,11 @@ describe('background auto-scan notifications', () => {
   it('persists notified mission ids so they are not alerted again on the next scan', async () => {
     expect(alarmListener).toBeTypeOf('function');
     const releaseSnapshot = await readSettingsRelease();
+    const sender = await vi.importActual<
+      typeof import('../../../src/lib/shell/notifications/notify-missions')
+    >('../../../src/lib/shell/notifications/notify-missions');
+    notifyHighScoreMissions.mockImplementation(sender.notifyHighScoreMissions);
+    chromeLocalStore.notifiedMissionIds = ['prior-digest'];
 
     await alarmListener?.({ name: 'auto-scan', scheduledTime: 1779436800001 });
 
@@ -921,7 +940,10 @@ describe('background auto-scan notifications', () => {
         ],
         releaseSnapshot
       );
-      expect(saveSeenIds).toHaveBeenCalledWith(['already-seen', 'mission-1']);
+      expect(chromeLocalStore.notifiedMissionIds).toEqual(['prior-digest', 'mission-1']);
+      expect(saveSeenIds).not.toHaveBeenCalled();
+      expect(chrome.notifications.create).toHaveBeenCalledTimes(1);
+      expect(notifyHighScoreMissions).toHaveBeenCalledTimes(2);
       // Badge mirrors the notifiable differential (mission-1), not all unseen (2).
       expect(setNewMissionCount).toHaveBeenCalledWith(1);
       expect(setBadgeText).toHaveBeenCalledWith({ text: '1' });
@@ -1022,8 +1044,16 @@ describe('background auto-scan notifications', () => {
     expect(saveSeenIds).not.toHaveBeenCalled();
   });
 
-  it('clears badge and new mission count when all fetched missions are already seen', async () => {
-    const missions = [makeMission({ id: 'already-seen', score: 92 })];
+  it('excludes legacy seen IDs and previous deliveries from both scan passes and the badge', async () => {
+    const sender = await vi.importActual<
+      typeof import('../../../src/lib/shell/notifications/notify-missions')
+    >('../../../src/lib/shell/notifications/notify-missions');
+    notifyHighScoreMissions.mockImplementation(sender.notifyHighScoreMissions);
+    chromeLocalStore.notifiedMissionIds = ['prior-digest'];
+    const missions = [
+      makeMission({ id: 'already-seen', score: 92 }),
+      makeMission({ id: 'prior-digest', score: 99 }),
+    ];
     runScan.mockImplementationOnce(
       successfulScanImplementation({
         missions,
@@ -1039,7 +1069,9 @@ describe('background auto-scan notifications', () => {
       expect(setNewMissionCount).toHaveBeenCalledWith(0);
       expect(setBadgeText).toHaveBeenCalledWith({ text: '' });
     });
-    expect(notifyHighScoreMissions).not.toHaveBeenCalled();
+    expect(notifyHighScoreMissions).toHaveBeenCalledTimes(2);
+    expect(chrome.notifications.create).not.toHaveBeenCalled();
+    expect(chromeLocalStore.notifiedMissionIds).toEqual(['prior-digest']);
     expect(saveSeenIds).not.toHaveBeenCalled();
   });
 

@@ -5,6 +5,8 @@ const getSettings = vi.fn();
 const getMissions = vi.fn();
 const getSeenIds = vi.fn();
 const saveSeenIds = vi.fn();
+const getNotifiedIds = vi.fn();
+const saveNotifiedIds = vi.fn();
 const getConnectedAlertPreferences = vi.fn();
 const recordAlertHistoryEntry = vi.fn();
 
@@ -33,6 +35,11 @@ vi.mock('../../../src/lib/shell/storage/db', () => ({
 vi.mock('../../../src/lib/shell/storage/seen-missions', () => ({
   getSeenIds,
   saveSeenIds,
+}));
+
+vi.mock('../../../src/lib/shell/storage/notified-missions', () => ({
+  getNotifiedIds,
+  saveNotifiedIds,
 }));
 
 vi.mock('../../../src/lib/shell/storage/connected-alert-preferences', () => ({
@@ -81,6 +88,8 @@ describe('notifyHighScoreMissions', () => {
 
     getSeenIds.mockResolvedValue([]);
     saveSeenIds.mockResolvedValue(undefined);
+    getNotifiedIds.mockResolvedValue([]);
+    saveNotifiedIds.mockResolvedValue(undefined);
     getMissions.mockResolvedValue([]);
     getConnectedAlertPreferences.mockResolvedValue(null);
     recordAlertHistoryEntry.mockResolvedValue(undefined);
@@ -140,6 +149,7 @@ describe('notifyHighScoreMissions', () => {
       notifiableMissionIds: [],
     });
     expect(notificationsCreate).not.toHaveBeenCalled();
+    expect(saveNotifiedIds).not.toHaveBeenCalled();
   });
 
   it('uses semantic score for threshold filtering and creates a notification', async () => {
@@ -181,12 +191,14 @@ describe('notifyHighScoreMissions', () => {
     );
   });
 
-  it('filters out seen missions before notifying', async () => {
+  it('excludes previous deliveries and legacy seen IDs without copying reads into delivery history', async () => {
+    getNotifiedIds.mockResolvedValueOnce(['notified']);
     getSeenIds.mockResolvedValueOnce(['already-seen']);
 
     const { notifyHighScoreMissions } =
       await import('../../../src/lib/shell/notifications/notify-missions');
     const result = await notifyHighScoreMissions([
+      makeMission({ id: 'notified', score: 99 }),
       makeMission({ id: 'already-seen', title: 'Déjà vue', score: 95 }),
       makeMission({ id: 'new-one', title: 'Nouvelle mission', score: 92 }),
     ]);
@@ -196,6 +208,8 @@ describe('notifyHighScoreMissions', () => {
       notifiedMissionIds: ['new-one'],
       notifiableMissionIds: ['new-one'],
     });
+    expect(saveNotifiedIds).toHaveBeenCalledExactlyOnceWith(['notified', 'new-one']);
+    expect(saveSeenIds).not.toHaveBeenCalled();
     expect(notificationsCreate).toHaveBeenCalledWith(
       'high-score-missions',
       expect.objectContaining({ message: 'Nouvelle mission' })
@@ -227,6 +241,8 @@ describe('notifyHighScoreMissions', () => {
   });
 
   it('uses connected dashboard alert preferences when synchronized', async () => {
+    getNotifiedIds.mockResolvedValueOnce(['previous']);
+    getSeenIds.mockResolvedValueOnce(['legacy']);
     getConnectedAlertPreferences.mockResolvedValueOnce({
       enabled: true,
       scoreThreshold: 80,
@@ -241,6 +257,8 @@ describe('notifyHighScoreMissions', () => {
     const { notifyHighScoreMissions } =
       await import('../../../src/lib/shell/notifications/notify-missions');
     const result = await notifyHighScoreMissions([
+      makeMission({ id: 'previous', score: 99, stack: ['Svelte'] }),
+      makeMission({ id: 'legacy', score: 98, stack: ['Svelte'] }),
       makeMission({ id: 'react', title: 'React', stack: ['React'], score: 95, tjm: 800 }),
       makeMission({ id: 'svelte', title: 'Svelte', stack: ['Svelte'], score: 86, tjm: 700 }),
       makeMission({ id: 'low-tjm', title: 'Low TJM', stack: ['Svelte'], score: 90, tjm: 500 }),
@@ -289,6 +307,7 @@ describe('notifyHighScoreMissions', () => {
       notifiableMissionIds: [],
     });
     expect(notificationsCreate).not.toHaveBeenCalled();
+    expect(saveNotifiedIds).not.toHaveBeenCalled();
   });
 
   it('does not notify while connected alert preferences are temporarily muted', async () => {
@@ -313,6 +332,7 @@ describe('notifyHighScoreMissions', () => {
       notifiableMissionIds: [],
     });
     expect(notificationsCreate).not.toHaveBeenCalled();
+    expect(saveNotifiedIds).not.toHaveBeenCalled();
     expect(recordAlertHistoryEntry).not.toHaveBeenCalled();
   });
 
@@ -331,6 +351,7 @@ describe('notifyHighScoreMissions', () => {
       notifiableMissionIds: ['rate-limited'],
     });
     expect(notificationsCreate).not.toHaveBeenCalled();
+    expect(saveNotifiedIds).not.toHaveBeenCalled();
   });
 
   it('writes the deep-link intent BEFORE showing the notification (thread C race)', async () => {
@@ -371,6 +392,7 @@ describe('notifyHighScoreMissions', () => {
     // The optimistic intent write must be cleaned up so the next panel open
     // does not land on missions the user was never actually notified about.
     expect(sessionRemove).toHaveBeenCalled();
+    expect(saveNotifiedIds).not.toHaveBeenCalled();
   });
 });
 
@@ -393,6 +415,8 @@ describe('sendDailyDigest', () => {
     getMissions.mockResolvedValue([makeMission({ id: 'digest-1', title: 'Digest mission' })]);
     getSeenIds.mockResolvedValue([]);
     saveSeenIds.mockResolvedValue(undefined);
+    getNotifiedIds.mockResolvedValue([]);
+    saveNotifiedIds.mockResolvedValue(undefined);
     getConnectedAlertPreferences.mockResolvedValue(null);
     recordAlertHistoryEntry.mockResolvedValue(undefined);
     sessionGet.mockResolvedValue({});
@@ -418,6 +442,80 @@ describe('sendDailyDigest', () => {
     });
   });
 
+  it('filters both histories before the digest limit and only records the top three', async () => {
+    getSeenIds.mockResolvedValueOnce(['legacy']);
+    getNotifiedIds.mockResolvedValueOnce(['alert']);
+    getMissions.mockResolvedValueOnce(
+      ['legacy', 'alert', 'a', 'b', 'c', 'd'].map((id, i) =>
+        makeMission({ id, title: id, score: 99 - i, tjm: id === 'b' ? null : 650 })
+      )
+    );
+    const { sendDailyDigest } = await import('../../../src/lib/shell/notifications/daily-digest');
+    expect(await sendDailyDigest()).toEqual({ sent: true, missionIds: ['a', 'b', 'c'] });
+    expect(notificationsCreate).toHaveBeenCalledWith(
+      'daily-digest',
+      expect.objectContaining({
+        title: 'Top 3 missions du jour',
+        message: '• a — 650\u00a0€/j\n• b\n• c — 650\u00a0€/j',
+      })
+    );
+    expect(saveNotifiedIds).toHaveBeenCalledExactlyOnceWith(['alert', 'a', 'b', 'c']);
+    expect(saveSeenIds).not.toHaveBeenCalled();
+  });
+
+  it.each(['scan', 'digest'])(
+    'serializes concurrent deliveries when %s starts first',
+    async (first) => {
+      const { sendDailyDigest } = await import('../../../src/lib/shell/notifications/daily-digest');
+      const { notifyHighScoreMissions } =
+        await import('../../../src/lib/shell/notifications/notify-missions');
+      const missions = [makeMission()];
+      getMissions.mockResolvedValue(missions);
+      saveNotifiedIds.mockImplementation(async (ids: string[]) => {
+        getNotifiedIds.mockResolvedValue(ids);
+      });
+      const scan = () => notifyHighScoreMissions(missions);
+      await Promise.all(
+        first === 'scan' ? [scan(), sendDailyDigest()] : [sendDailyDigest(), scan()]
+      );
+      expect(notificationsCreate).toHaveBeenCalledTimes(1);
+      expect(saveNotifiedIds).toHaveBeenCalledExactlyOnceWith(['mission-1']);
+      expect(saveSeenIds).not.toHaveBeenCalled();
+    }
+  );
+
+  describe.each(['scan', 'digest'])('%s history failures', (source) => {
+    async function deliver() {
+      const { sendDailyDigest } = await import('../../../src/lib/shell/notifications/daily-digest');
+      const { notifyHighScoreMissions } =
+        await import('../../../src/lib/shell/notifications/notify-missions');
+      return source === 'scan'
+        ? (await notifyHighScoreMissions([makeMission()])).shown
+        : (await sendDailyDigest()).sent;
+    }
+    it.each(['seen', 'notified'])(
+      'skips delivery when the %s history cannot be read',
+      async (key) => {
+        (key === 'seen' ? getSeenIds : getNotifiedIds).mockRejectedValueOnce(
+          new Error('unavailable')
+        );
+        expect(await deliver()).toBe(false);
+        expect(notificationsCreate).not.toHaveBeenCalled();
+        expect(saveNotifiedIds).not.toHaveBeenCalled();
+        expect(saveSeenIds).not.toHaveBeenCalled();
+      }
+    );
+
+    it('keeps the successful delivery and focus when persistence fails', async () => {
+      saveNotifiedIds.mockRejectedValueOnce(new Error('quota'));
+      expect(await deliver()).toBe(true);
+      expect(saveNotifiedIds).toHaveBeenCalledTimes(1);
+      expect(saveSeenIds).not.toHaveBeenCalled();
+      expect(sessionRemove).not.toHaveBeenCalled();
+      expect(recordAlertHistoryEntry).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('writes a digest deep-link intent before creating the notification', async () => {
     const order: string[] = [];
     sessionSet.mockImplementation(async (payload: unknown) => {
@@ -433,6 +531,15 @@ describe('sendDailyDigest', () => {
     const result = await sendDailyDigest();
 
     expect(result).toEqual({ sent: true, missionIds: ['digest-1'] });
+    expect(notificationsCreate).toHaveBeenCalledWith(
+      'daily-digest',
+      expect.objectContaining({
+        title: 'Top mission du jour',
+        message: '• Digest mission — 700\u00a0€/j',
+      })
+    );
+    expect(saveNotifiedIds).toHaveBeenCalledExactlyOnceWith(['digest-1']);
+    expect(saveSeenIds).not.toHaveBeenCalled();
     expect(sessionSet).toHaveBeenCalledWith({
       deepLinkIntent: {
         focusMissionIds: ['digest-1'],
@@ -451,6 +558,7 @@ describe('sendDailyDigest', () => {
 
     expect(result).toEqual({ sent: false, missionIds: [] });
     expect(sessionRemove).toHaveBeenCalled();
+    expect(saveNotifiedIds).not.toHaveBeenCalled();
     expect(saveSeenIds).not.toHaveBeenCalled();
   });
 });

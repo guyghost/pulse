@@ -478,7 +478,8 @@ const storage: Record<string, unknown> = {
   },
   favoriteMissions: readDevStorage<Record<string, number>>(DEV_FAVORITES_STORAGE_KEY, {}),
   hiddenMissions: readDevStorage<Record<string, number>>(DEV_HIDDEN_STORAGE_KEY, {}),
-  seenMissions: readDevStorage<string[]>(DEV_SEEN_STORAGE_KEY, []),
+  notifiedMissionIds: readDevStorage<string[]>('__missionpulse_dev_notified', []),
+  seenMissionIds: readDevStorage<string[]>(DEV_SEEN_STORAGE_KEY, []),
   missionLocalFeedback: readDevStorage<Record<string, string>>(DEV_MISSION_FEEDBACK_KEY, {}),
   feedSavedViews: readDevStorage(DEV_SAVED_VIEWS_STORAGE_KEY, []),
   connectedAlertPreferences: readDevStorage<ConnectedAlertPreferences>(
@@ -1176,10 +1177,12 @@ function createChromeStubs() {
               },
             };
           }
+          case 'GET_NOTIFIED_MISSIONS':
+            return { type: 'NOTIFIED_MISSIONS_RESULT', payload: storage.notifiedMissionIds };
           case 'GET_SEEN_MISSIONS':
-            return { type: 'SEEN_MISSIONS_RESULT', payload: storage.seenMissions };
+            return { type: 'SEEN_MISSIONS_RESULT', payload: storage.seenMissionIds };
           case 'SAVE_SEEN_MISSIONS':
-            storage.seenMissions = message.payload;
+            storage.seenMissionIds = message.payload;
             return { type: 'SEEN_MISSIONS_SAVED', payload: { saved: true } };
           case 'RESET_NEW_MISSION_COUNT':
             storage.newMissionCount = 0;

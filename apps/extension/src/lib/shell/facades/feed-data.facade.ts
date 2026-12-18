@@ -115,6 +115,11 @@ export async function setFeedSavedViews(views: SavedFeedView[]): Promise<void> {
   }
 }
 
+export async function getNotifiedIds(): Promise<string[]> {
+  const response = await sendMessage({ type: 'GET_NOTIFIED_MISSIONS' });
+  return response.type === 'NOTIFIED_MISSIONS_RESULT' ? response.payload : [];
+}
+
 export async function getSeenIds(): Promise<string[]> {
   const response = await sendMessage({ type: 'GET_SEEN_MISSIONS' });
   return response.type === 'SEEN_MISSIONS_RESULT' ? response.payload : [];

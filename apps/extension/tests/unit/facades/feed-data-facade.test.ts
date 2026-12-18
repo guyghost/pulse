@@ -18,6 +18,7 @@ import {
   getHidden,
   getMissions,
   getProfile,
+  getNotifiedIds,
   getSeenIds,
   openExternalUrl,
   resetNewMissionCount,
@@ -144,6 +145,17 @@ describe('feed data facade profile bridge', () => {
     await expect(saveFavorites({ 'mission-1': 1779436800000 })).rejects.toThrow(
       'Favorite mission save failed.'
     );
+  });
+
+  it('reads notified IDs through a dedicated bridge message', async () => {
+    bridgeMock.sendMessage.mockResolvedValueOnce({
+      type: 'NOTIFIED_MISSIONS_RESULT',
+      payload: ['sent'],
+    });
+    await expect(getNotifiedIds()).resolves.toEqual(['sent']);
+    expect(bridgeMock.sendMessage).toHaveBeenCalledExactlyOnceWith({
+      type: 'GET_NOTIFIED_MISSIONS',
+    });
   });
 
   it('loads and saves seen missions through the service worker bridge', async () => {

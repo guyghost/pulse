@@ -632,6 +632,28 @@ describe('feed page state', () => {
     }
   });
 
+  it('records dwell on a notification target outside the frozen new queue', () => {
+    const feed = createFeedStore();
+    const page = createFeedPageState(feed, makeController());
+    const first = makeMission({ id: 'first' });
+    feed.setMissions([first]);
+    page.toggleNewOnly();
+    feed.setMissions([first, makeMission({ id: 'later' })]);
+    page.applyFocusIntent({
+      focusMissionIds: ['later'],
+      source: 'digest',
+      triggeredAt: Date.now(),
+    });
+    expect(page.stableQueueActive).toBe(true);
+    expect(page.displayMissions.map((m) => m.id)).toEqual(['later']);
+    page.handleMissionReadSignal('later', { type: 'started', at: 0, ratio: 0.5 });
+    page.handleMissionReadSignal('later', { type: 'elapsed', at: 1500, ratio: 0.5 });
+    page.dismissFocus();
+    expect(page.displayMissions.map((m) => m.id)).toEqual(['first']);
+    page.dispose();
+    expect(feedDataMock.saveSeenIds).toHaveBeenCalledExactlyOnceWith(['later']);
+  });
+
   it('keeps a read mission in the active stable new queue until the queue is reopened', async () => {
     vi.useFakeTimers();
     try {

@@ -18,7 +18,7 @@ export interface SmartNotificationCriteria {
 
 export interface SmartNotificationPreview {
   totalMissions: number;
-  seenCount: number;
+  excludedCount: number;
   matchingCount: number;
   notifyCount: number;
   limitedCount: number;
@@ -43,21 +43,21 @@ const bestScore = (mission: Mission): number | null => getMissionScore(mission);
  * Pure function — no I/O, no async, no side effects.
  *
  * @param missions - All missions from the scan
- * @param seenIds - IDs of already-seen missions
+ * @param excludedIds - IDs already seen or notified
  * @param criteria - Smart notification criteria
  * @returns Sorted missions (highest score first) matching all criteria
  */
 export const filterSmartNotifications = (
   missions: Mission[],
-  seenIds: string[],
+  excludedIds: string[],
   criteria: SmartNotificationCriteria
 ): Mission[] => {
-  const seenSet = new Set(seenIds);
+  const excludedSet = new Set(excludedIds);
   const requiredStacksLower = criteria.requiredStacks.filter(Boolean).map((s) => s.toLowerCase());
 
   return missions
     .filter((mission) => {
-      if (seenSet.has(mission.id)) {
+      if (excludedSet.has(mission.id)) {
         return false;
       }
 
@@ -93,18 +93,20 @@ export const filterSmartNotifications = (
 export const summarizeSmartNotificationPreview = (
   missions: Mission[],
   seenIds: string[],
-  criteria: SmartNotificationCriteria
+  criteria: SmartNotificationCriteria,
+  notifiedIds: string[] = []
 ): SmartNotificationPreview => {
-  const allMatches = filterSmartNotifications(missions, seenIds, {
+  const excludedIds = [...seenIds, ...notifiedIds];
+  const allMatches = filterSmartNotifications(missions, excludedIds, {
     ...criteria,
     maxResults: Number.MAX_SAFE_INTEGER,
   });
-  const seenSet = new Set(seenIds);
+  const excludedSet = new Set(excludedIds);
   const notifyCount = Math.min(allMatches.length, Math.max(0, criteria.maxResults));
 
   return {
     totalMissions: missions.length,
-    seenCount: missions.filter((mission) => seenSet.has(mission.id)).length,
+    excludedCount: missions.filter((mission) => excludedSet.has(mission.id)).length,
     matchingCount: allMatches.length,
     notifyCount,
     limitedCount: Math.max(0, allMatches.length - notifyCount),

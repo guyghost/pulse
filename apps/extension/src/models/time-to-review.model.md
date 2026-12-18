@@ -28,11 +28,9 @@ Une mission est **consultée** quand elle devient vue dans le feed utilisateur :
 - `handleMissionSeen` (mission entrant dans le viewport, flush batché `flushSeenIds`) ;
 - `persistSeen` (mission validée dans la pile d'arrivée `MissionArrivalStack`).
 
-Les marquages **automatiques** — notifications (`background/index.ts`) et digest quotidien
-(`daily-digest.ts`) — ne sont **pas** des consultations : l'utilisateur n'a pas vu la
-mission dans Pulse. Ils continuent d'alimenter `seenIds` mais **ne journalisent pas**
-`firstViewedAt`. Un mission notifiée-puis-vue a donc un délai mesuré depuis la capture,
-jamais depuis la notification.
+Le scan et le digest quotidien enregistrent les envois dans `notifiedMissionIds`.
+Ils ne modifient ni `seenMissionIds` ni `firstViewedAt`. Pour une mission notifiée
+puis vue, le délai court de la capture à la première consultation dans le panneau.
 
 ### Journal de première consultation (shell)
 

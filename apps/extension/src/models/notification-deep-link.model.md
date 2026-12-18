@@ -110,8 +110,8 @@ fusionne la conception antérieure `focusing` + `MISSIONS_LOADED` en un seul
   filtres. Les autres filtres ne sont PAS mutés — fermer restaure l'état de
   filtrage antérieur intact.
 - **F2 (focus ≠ vu) :** les ids de focus sont comparés aux missions chargées
-  par id, jamais à l'ensemble des missions vues. Le marquage comme vu au moment
-  de la notification n'affecte pas le focus.
+  par id. Ni l’envoi de la notification ni l’activation du focus ne marquent
+  une mission comme vue.
 - **F3 (fermable) :** `DISMISS` est toujours disponible en `focused`. Il ne mute
   jamais l'état de filtre persisté.
 - **F4 (expiration auto) :** une fois les missions chargées et qu'aucun id
@@ -125,17 +125,16 @@ fusionne la conception antérieure `focusing` + `MISSIONS_LOADED` en un seul
 
 ---
 
-## 3. Pourquoi le marquage « vu » est découplé
+## 3. Notifications et lectures depuis la 0.2.6
 
-Aujourd'hui `persistScanResults` appelle
-`saveSeenIds(markAsSeen(seenIds, notifiedMissionIds))` au moment de la
-notification. L'ancien filtre `showNewOnly` exclut les missions vues, donc
-l'activer après une notification masquerait les missions mêmes que nous voulons
-afficher. La loupe de focus contourne entièrement « vu » (F2) : le focus est une
-liste blanche explicite d'ids appliquée après le pipeline normal, rendant ainsi
-le marquage « vu » inoffensif pour l'UX de deep-link. Nous conservons le
-marquage « vu » (il évite de ré-alerter les mêmes missions), mais il ne dicte
-plus la surface de focus.
+Deux listes indépendantes dans `chrome.storage.local` conservent chacune au plus 2 000 identifiants.
+
+- `notifiedMissionIds` reçoit les missions du scan ou du digest après la création réussie de la notification Chrome. Une alerte suspendue, limitée en fréquence ou refusée ne modifie pas la liste.
+- `seenMissionIds` pilote la pastille « Nouveau ». Le panneau y ajoute la mission à l’ouverture de l’annonce ou de la fiche, ou après 1,5 s de visibilité continue d’au moins la moitié de la ligne. La sélection et le bloc « Pourquoi A ? » laissent la pastille en place.
+
+Les deux passages du scan, le digest et l’aperçu des réglages excluent l’union des deux listes avant le classement et le plafonnement. Les identifiants déjà enregistrés dans `seenMissionIds` en 0.2.5 restent exclus, sans migration. Le focus continue de cibler les identifiants de l’intention indépendamment des deux listes (F2).
+
+Le service worker sérialise les envois pour qu’un scan et le digest ne notifient pas simultanément la même mission. Si la lecture d’une liste échoue, il suspend cette tentative. Si l’écriture échoue après l’envoi, l’intention reste disponible, mais la mission peut être notifiée de nouveau.
 
 Le badge de l'icône d'extension est piloté par `notifiableMissionIds` issu de
 `notifyHighScoreMissions` (même filtre de score / alerte intelligente que la

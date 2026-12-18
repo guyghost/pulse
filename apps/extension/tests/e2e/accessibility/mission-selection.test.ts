@@ -13,6 +13,12 @@ for (const dark of [false, true]) {
       dark
     );
     const rows = missionCards(page);
+    const newBadge = rows.last().getByText('Nouveau', { exact: true });
+    await expect(newBadge).toHaveCSS('font-size', '12px');
+    await expect(newBadge).toHaveCSS('color', dark ? 'rgb(96, 165, 250)' : 'rgb(10, 86, 201)');
+    if (!dark) {
+      await expect(newBadge).toHaveCSS('background-color', 'rgb(232, 240, 253)');
+    }
     await rows.first().click();
     const region = page.getByRole('region', { name: /^Pourquoi / });
     const list = page.getByRole('listbox', { name: 'Missions' });

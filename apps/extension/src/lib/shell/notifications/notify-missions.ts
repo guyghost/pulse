@@ -4,7 +4,8 @@ import { filterNotifiableMissions } from '../../core/scoring/notification-filter
 import { filterSmartNotifications } from '../../core/scoring/smart-notification';
 import { canNotify } from '../../core/scoring/notification-rate-limit';
 import { getConnectedAlertPreferences } from '../storage/connected-alert-preferences';
-import { getSeenIds } from '../storage/seen-missions';
+import type { ConnectedAlertPreferences } from '../../core/types/alert-preferences';
+import { withNotificationHistory, type NotificationHistory } from './notification-history';
 import { recordAlertHistoryEntry } from '../storage/alert-history';
 import { createDeepLinkIntent } from '../../core/deep-link/deep-link-intent';
 import { setDeepLinkIntent, clearDeepLinkIntent } from '../storage/session-storage';
@@ -124,35 +125,39 @@ export const notifyHighScoreMissions = async (
     return emptyNotificationResult();
   }
 
-  // Filter missions above threshold that haven't been seen. Done before the
-  // rate-limit gate so the badge can still reflect the differential when a
-  // Chrome notification is skipped due to cooldown.
-  let seenIds: string[] = [];
-  try {
-    seenIds = await getSeenIds();
-  } catch {
-    // If we can't load seen IDs, proceed without filtering
-  }
-
-  const now = Date.now();
   const connectedAlertPreferences = await getConnectedAlertPreferences();
 
   if (connectedAlertPreferences && !connectedAlertPreferences.enabled) {
     return emptyNotificationResult();
   }
 
-  if (connectedAlertPreferences && isMutedUntilActive(connectedAlertPreferences.mutedUntil, now)) {
+  if (
+    connectedAlertPreferences &&
+    isMutedUntilActive(connectedAlertPreferences.mutedUntil, Date.now())
+  ) {
     return emptyNotificationResult();
   }
 
+  return withNotificationHistory(emptyNotificationResult(), (history) =>
+    deliverScanNotification(missions, settings, connectedAlertPreferences, history)
+  );
+};
+
+async function deliverScanNotification(
+  missions: Mission[],
+  settings: AppSettings,
+  connectedAlertPreferences: ConnectedAlertPreferences | null,
+  { excludedIds, recordDelivery }: NotificationHistory
+): Promise<NotificationResult> {
+  const now = Date.now();
   const notifiableMissions = connectedAlertPreferences
-    ? filterSmartNotifications(missions, seenIds, {
+    ? filterSmartNotifications(missions, excludedIds, {
         scoreThreshold: connectedAlertPreferences.scoreThreshold,
         requiredStacks: connectedAlertPreferences.requiredStacks,
         minTJM: connectedAlertPreferences.minDailyRate,
         maxResults: connectedAlertPreferences.maxResults,
       })
-    : filterNotifiableMissions(missions, seenIds, settings.notificationScoreThreshold);
+    : filterNotifiableMissions(missions, excludedIds, settings.notificationScoreThreshold);
 
   const notifiableMissionIds = notifiableMissions.map((mission) => mission.id);
 
@@ -211,7 +216,7 @@ export const notifyHighScoreMissions = async (
       isClickable: true,
     });
 
-    // Update rate limit timestamp
+    await recordDelivery(notifiableMissionIds);
     await persistLastNotificationTime(now);
 
     await recordAlertHistoryEntry({
@@ -243,7 +248,7 @@ export const notifyHighScoreMissions = async (
       notifiableMissionIds,
     };
   }
-};
+}
 
 /**
  * Sets up the notification click handler to open the side panel.
