@@ -32,12 +32,18 @@
   } = $props();
   /* eslint-enable prefer-const */
 
+  let search: { clear: () => void };
+  export function clearSearch() {
+    search.clear();
+  }
+
   const control =
     'inline-flex h-9 shrink-0 items-center justify-center rounded-[9px] border border-border-control text-body font-medium hover:bg-page-canvas';
 </script>
 
 <div class="flex items-center gap-2" data-testid="feed-toolbar">
   <SearchInput
+    bind:this={search}
     variant="toolbar"
     placeholder="Rechercher une mission…"
     value={searchQuery}

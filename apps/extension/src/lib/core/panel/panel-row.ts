@@ -2,7 +2,7 @@ import type { Mission, MissionSource } from '../types/mission';
 import type { UserProfile } from '../types/profile';
 import { WORK_MODE_LABELS } from './panel-why';
 
-const PLATFORMS: Record<MissionSource, string> = {
+export const PLATFORMS: Record<MissionSource, string> = {
   'free-work': 'Free-Work',
   lehibou: 'LeHibou',
   hiway: 'Hiway',

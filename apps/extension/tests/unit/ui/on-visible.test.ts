@@ -67,7 +67,8 @@ describe('onVisible', () => {
     const action = onVisible(el, { onSignal });
     const observer = MockObserver.instances[0];
 
-    expect(observer.options?.threshold).toBe(DWELL_INTERSECTION_RATIO);
+    expect(observer.options?.threshold).toBe(0.5);
+    expect(DWELL_THRESHOLD_MS).toBe(1500);
 
     observer.trigger({ isIntersecting: true, intersectionRatio: DWELL_INTERSECTION_RATIO });
     expect(onSignal).toHaveBeenCalledWith({ type: 'started', at: 1_000 });
@@ -107,7 +108,7 @@ describe('onVisible', () => {
 
     observer.trigger({ isIntersecting: true, intersectionRatio: 0.8 });
     vi.advanceTimersByTime(700);
-    observer.trigger({ isIntersecting: false, intersectionRatio: 0 });
+    observer.trigger({ isIntersecting: true, intersectionRatio: 0.49 });
     vi.advanceTimersByTime(DWELL_THRESHOLD_MS);
 
     expect(onSignal).toHaveBeenCalledWith({ type: 'cancelled', at: 1_700 });

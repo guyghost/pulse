@@ -229,25 +229,27 @@ test.describe('Feed', () => {
     expect(seventh.y + seventh.height).toBeLessThanOrEqual(bottom);
   });
 
-  test('arrow keys move focus and Enter opens the focused mission immediately', async ({
-    page,
-  }) => {
+  test('arrow keys move the active option and Enter explains it', async ({ page }) => {
     await mockUserWithProfile(page);
     await page.goto(SIDE_PANEL);
-    const first = missionCards(page).first().getByRole('button');
-    const second = missionCards(page).nth(1).getByRole('button');
-    await first.focus();
+    const list = page.getByRole('listbox', { name: 'Missions' });
+    const rows = missionCards(page);
+    await list.focus();
+    await page.keyboard.press('Home');
     await page.keyboard.press('ArrowDown');
-    await expect(second).toBeFocused();
+    await expect(list).toHaveAttribute(
+      'aria-activedescendant',
+      (await rows.nth(1).getAttribute('id'))!
+    );
     await page.keyboard.press('ArrowUp');
-    await expect(first).toBeFocused();
-    const title = await missionCards(page).first().getAttribute('aria-label');
+    await expect(list).toHaveAttribute(
+      'aria-activedescendant',
+      (await rows.first().getAttribute('id'))!
+    );
     await page.keyboard.press('Enter');
-    await expect(
-      page
-        .getByRole('dialog', { name: 'Investigation mission' })
-        .getByRole('heading', { name: title!, exact: true })
-    ).toBeVisible();
+    await expect(rows.first()).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('region', { name: /^Pourquoi / })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
   test('actions and link copy are available in the detail sheet', async ({ page }) => {
@@ -402,13 +404,13 @@ test.describe('Feed', () => {
     const cards = missionCards(page);
     const initialCount = await cards.count();
     const firstCard = cards.first();
-    const firstTitle = await firstCard.getAttribute('aria-label');
+    const firstId = await firstCard.getAttribute('id');
     await firstCard.scrollIntoViewIfNeeded();
 
     await expect(firstCard.getByText('Nouveau')).toBeHidden({ timeout: 4000 });
 
     await expect(cards).toHaveCount(initialCount);
-    await expect(cards.first()).toHaveAttribute('aria-label', firstTitle!);
+    await expect(cards.first()).toHaveAttribute('id', firstId!);
   });
 
   test('top toolbar and operational dashboard controls are visible', async ({ page }) => {

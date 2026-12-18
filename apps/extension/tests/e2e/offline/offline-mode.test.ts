@@ -37,7 +37,7 @@ test.describe('Offline Mode', { tag: '@slow' }, () => {
     await page.waitForTimeout(700);
 
     const firstCard = missionCards(page).first();
-    const missionTitle = await firstCard.getAttribute('aria-label');
+    const missionTitle = await firstCard.getByTestId('mission-title').innerText();
 
     await toggleOffline(page, true);
     await page.waitForTimeout(500);
@@ -176,9 +176,9 @@ test.describe('Offline Mode', { tag: '@slow' }, () => {
     await injectMissions(page, 5);
     await waitForMissions(page, 5, 5000);
 
-    const titles = await missionCards(page).evaluateAll((rows) =>
-      rows.map((row) => row.getAttribute('aria-label'))
-    );
+    const missionTitles = missionCards(page).getByTestId('mission-title');
+    await expect(missionTitles).toHaveCount(5);
+    const titles = await missionTitles.allInnerTexts();
 
     // A packaged extension loads its own assets locally. Keep only the Vite
     // shell available while the browser and all data requests remain offline.
@@ -199,10 +199,8 @@ test.describe('Offline Mode', { tag: '@slow' }, () => {
 
     await expect(page.getByText('Mode hors ligne — Données en cache')).toBeVisible();
     await expectMissionCount(page, 5);
-    await expect
-      .poll(() =>
-        missionCards(page).evaluateAll((rows) => rows.map((row) => row.getAttribute('aria-label')))
-      )
-      .toEqual(titles);
+    await expect(missionTitles).toHaveText(titles, { useInnerText: true });
+    // Let the last lazy Vite imports finish before the context disposes their responses.
+    await page.waitForLoadState('networkidle');
   });
 });

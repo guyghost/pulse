@@ -26,6 +26,7 @@ import type {
   FeedViewFilters,
   SavedFeedView,
 } from '$lib/core/types/feed-view';
+import type { FeedSelection } from './feed-selection.svelte';
 import type { FeedState } from './feed.svelte';
 import type { FeedController } from '$lib/shell/facades/feed-controller.svelte';
 import type { AiAvailability } from '$lib/shell/ai/capabilities';
@@ -66,11 +67,7 @@ import {
   buildProfileImpactSimulation,
   type ProfileImpactInput,
 } from '$lib/core/profile/profile-impact';
-import {
-  registerShortcuts,
-  FeedShortcuts,
-  type ShortcutConfig,
-} from '$lib/shell/utils/keyboard-shortcuts';
+import { registerShortcuts, FeedShortcuts } from '$lib/shell/utils/keyboard-shortcuts';
 import { getConnectionStore } from '$lib/state/connection-singleton.svelte';
 import { subscribeMessages } from '$lib/shell/messaging/bridge';
 import { sortMissions } from '$lib/core/scoring/sort-missions';
@@ -384,9 +381,6 @@ export function createFeedPageState(
   // ============================================================
   let focusMode = $state<'idle' | 'focused' | 'dismissed'>('idle');
   let focusIntent = $state<DeepLinkIntent | null>(null);
-
-  // Cleanup functions
-  let cleanupFns: Array<() => void> = [];
 
   // Undo windows (soft-delete). Persistence is deferred to commit only.
   // See src/models/undo-window.model.md for the authoritative state model.
@@ -903,6 +897,12 @@ export function createFeedPageState(
   }
 
   function handleMissionReadSignal(missionId: string, signal: MissionDwellSignal): void {
+    if (!stableQueueActive) {
+      if (signal.type === 'elapsed') {
+        handleMissionSeen(missionId);
+      }
+      return;
+    }
     if (signal.type === 'started') {
       dispatchArrival({ type: 'DWELL_STARTED', missionId, now: signal.at });
       return;
@@ -1466,7 +1466,7 @@ export function createFeedPageState(
   // Setup — run effects on first call
   // ============================================================
 
-  function setup(): void {
+  function setup(selection: FeedSelection, isActive: () => boolean): void {
     // Consume the deep-link focus intent once on mount (single-consume, I1).
     // The SW atomically reads+clears session storage, so only this first panel
     // open lands on the notified missions. A failure to consume is non-fatal:
@@ -1627,7 +1627,10 @@ export function createFeedPageState(
 
     // Keyboard shortcuts
     $effect(() => {
-      const shortcuts: Array<{ config: ShortcutConfig; handler: () => void }> = [
+      if (!isActive()) {
+        return;
+      }
+      return registerShortcuts([
         {
           config: FeedShortcuts.REFRESH,
           handler: () => {
@@ -1669,13 +1672,41 @@ export function createFeedPageState(
         },
         {
           config: FeedShortcuts.CLEAR_SEARCH,
-          handler: () => {
-            if (searchQuery) {
-              handleSearch('');
-            } else if (showFilters) {
-              dismissFilterSheet('escape');
-            }
-          },
+          handler: (event) => selection.keydown(event, { type: 'KEY_ESCAPE' }),
+        },
+        {
+          config: FeedShortcuts.PREVIOUS,
+          handler: (event) => selection.keydown(event, { type: 'KEY_MOVE', move: 'up' }),
+        },
+        {
+          config: FeedShortcuts.NEXT,
+          handler: (event) => selection.keydown(event, { type: 'KEY_MOVE', move: 'down' }),
+        },
+        {
+          config: FeedShortcuts.FIRST,
+          handler: (event) => selection.keydown(event, { type: 'KEY_MOVE', move: 'home' }),
+        },
+        {
+          config: FeedShortcuts.LAST,
+          handler: (event) => selection.keydown(event, { type: 'KEY_MOVE', move: 'end' }),
+        },
+        {
+          config: FeedShortcuts.ENTER,
+          handler: (event) => selection.keydown(event, { type: 'KEY_ENTER', repeat: event.repeat }),
+        },
+        {
+          config: FeedShortcuts.SPACE,
+          handler: (event) => selection.keydown(event, { type: 'KEY_SPACE', repeat: event.repeat }),
+        },
+        {
+          config: FeedShortcuts.FOLLOW,
+          handler: (event) =>
+            selection.keydown(event, { type: 'KEY_FOLLOW', repeat: event.repeat }),
+        },
+        {
+          config: FeedShortcuts.DISMISS,
+          handler: (event) =>
+            selection.keydown(event, { type: 'KEY_DISMISS', repeat: event.repeat }),
         },
         {
           config: FeedShortcuts.SHOW_HELP,
@@ -1683,11 +1714,7 @@ export function createFeedPageState(
             showShortcutsHelp = true;
           },
         },
-      ];
-
-      const unsubscribe = registerShortcuts(shortcuts);
-      cleanupFns.push(unsubscribe);
-      return unsubscribe;
+      ]);
     });
 
     $effect(() => {
@@ -1764,10 +1791,6 @@ export function createFeedPageState(
       seenFlushTimer = null;
     }
     flushSeenIds();
-    for (const fn of cleanupFns) {
-      fn();
-    }
-    cleanupFns = [];
     // Cancel pending undo windows without committing (safe-by-default, invariant I5).
     hideUndo.dispose();
     viewDeleteUndo.dispose();

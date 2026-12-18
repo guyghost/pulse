@@ -51,6 +51,7 @@ function isInputFocused(): boolean {
     tagName === 'input' ||
     tagName === 'textarea' ||
     tagName === 'select' ||
+    (activeElement instanceof HTMLElement && activeElement.isContentEditable) ||
     activeElement.getAttribute('contenteditable') === 'true';
 
   return isEditable;
@@ -118,7 +119,14 @@ function handleKeydown(event: KeyboardEvent): void {
   }
 
   const keyId = getKeyIdentifier(event);
-  const shortcut = registeredShortcuts.get(keyId);
+  // Layouts differ on whether typing '?' needs Shift. S/X accept either case.
+  const alias =
+    keyId === '?'
+      ? 'shift+?'
+      : keyId === 'shift+s' || keyId === 'shift+x'
+        ? event.key.toLowerCase()
+        : keyId;
+  const shortcut = registeredShortcuts.get(keyId) ?? registeredShortcuts.get(alias);
 
   if (shortcut) {
     if (shortcut.preventDefault) {
@@ -225,7 +233,16 @@ export function formatShortcut(config: ShortcutConfig): string {
     key = 'Esc';
   }
   if (key === ' ') {
-    key = 'Space';
+    key = 'Espace';
+  }
+  if (key === 'Home') {
+    key = 'Début';
+  }
+  if (key === 'End') {
+    key = 'Fin';
+  }
+  if (key === 'Enter') {
+    key = '↵';
   }
   if (key === 'ArrowUp') {
     key = '↑';
@@ -277,6 +294,39 @@ export const ShortcutCategories = {
  * Common shortcuts for the feed page.
  */
 export const FeedShortcuts = {
+  PREVIOUS: {
+    key: 'ArrowUp',
+    description: 'Mission précédente',
+    category: ShortcutCategories.NAVIGATION,
+  },
+  NEXT: {
+    key: 'ArrowDown',
+    description: 'Mission suivante',
+    category: ShortcutCategories.NAVIGATION,
+  },
+  FIRST: { key: 'Home', description: 'Première mission', category: ShortcutCategories.NAVIGATION },
+  LAST: { key: 'End', description: 'Dernière mission', category: ShortcutCategories.NAVIGATION },
+  ENTER: {
+    key: 'Enter',
+    description: 'Expliquer la note, puis ouvrir l’annonce',
+    category: ShortcutCategories.NAVIGATION,
+  },
+  SPACE: {
+    key: ' ',
+    description: 'Afficher ou fermer l’explication',
+    category: ShortcutCategories.NAVIGATION,
+  },
+  FOLLOW: {
+    key: 's',
+    description: 'Suivre la mission active',
+    category: ShortcutCategories.ACTIONS,
+  },
+  DISMISS: {
+    key: 'x',
+    description: 'Écarter ou restaurer la mission active',
+    category: ShortcutCategories.ACTIONS,
+  },
+
   REFRESH: {
     key: 'r',
     description: 'Rafraîchir le feed',

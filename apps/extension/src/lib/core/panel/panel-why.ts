@@ -334,3 +334,5 @@ export function explainMission(mission: Mission, profile: WhyProfile | null): Wh
     semanticReason,
   };
 }
+
+export { explainMission as buildWhyBlock };

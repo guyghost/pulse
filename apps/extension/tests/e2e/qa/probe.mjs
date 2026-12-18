@@ -24,17 +24,11 @@ try {
     .locator('[aria-label="Presets métier du feed"] button')
     .allInnerTexts()
     .catch(() => []);
-  out.cardBtnArias = await page.evaluate(() => {
-    const card = document.querySelector(
-      '[data-testid="mission-feed"] [data-testid="mission-card"], [data-testid="mission-card"], article'
-    );
-    if (!card) return { found: false };
-    const btns = Array.from(card.querySelectorAll('button')).map((b) => ({
-      aria: b.getAttribute('aria-label'),
-      text: (b.innerText || '').trim().slice(0, 20),
-    }));
-    return { found: true, btns };
-  });
+  out.firstMission = await page
+    .locator('[data-testid="mission-feed"] [role="option"]')
+    .first()
+    .getAttribute('aria-label')
+    .catch(() => null);
   out.scoreBucketBtns = await page
     .getByText(/Prioritaires|À comparer|À qualifier/, { exact: false })
     .allInnerTexts()

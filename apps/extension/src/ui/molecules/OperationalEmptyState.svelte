@@ -71,7 +71,9 @@
           <OperationalStatusBadge label={statusLabel} {severity} />
         {/if}
       </div>
-      <h3 class="mt-1 text-body-lg font-semibold leading-5 text-text-primary">{title}</h3>
+      <h3 tabindex="-1" class="mt-1 text-body-lg font-semibold leading-5 text-text-primary">
+        {title}
+      </h3>
       <p class="mt-1 text-meta leading-5 text-text-subtle">{description}</p>
     </div>
   </div>

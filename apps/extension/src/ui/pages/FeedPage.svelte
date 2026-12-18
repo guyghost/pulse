@@ -14,6 +14,7 @@
     createFeedController,
     type SourceStatus,
   } from '$lib/shell/facades/feed-controller.svelte';
+  import { createFeedSelection } from '$lib/state/feed-selection.svelte';
   import { createFeedPageState } from '$lib/state/feed-page.svelte';
   import { createReviewQueueState } from '$lib/state/review-queue.svelte';
   import {
@@ -109,7 +110,6 @@
       count: page.sourceMissionCounts.get(source.id) ?? 0,
     }))
   );
-  page.setup();
   onDestroy(() => page.dispose());
   onDestroy(() => {
     if (scanSummaryTimer) {
@@ -552,10 +552,61 @@
       ? missionsBeforeWave.filter((mission) => briefingWaveIds.has(mission.id))
       : missionsBeforeWave
   );
+  let toolbar: { clearSearch: () => void };
+  let focusOrigin = $state.raw<Element | null>(null);
+  let missionList = $state<{ revealActive: (focus: boolean) => void }>();
+  const selection = createFeedSelection({
+    missions: () => visibleFeedMissions,
+    trackingLoaded: () => tracking?.state === 'loaded',
+    tracking: (id) => tracking?.getTrackingForMission(id),
+    hidden: (id) => id in page.hidden,
+    searchActive: () => Boolean(page.searchInputRef?.value ?? page.searchQuery),
+    clearSearch: () => toolbar.clearSearch(),
+    openAnnouncement: (mission) => {
+      handleOpenExternalUrl(mission.url);
+      page.handleMissionSeen(mission.id);
+    },
+    openSheet: openInvestigation,
+    follow: (id) => void handleTrackingTransition(id, 'selected'),
+    toggleHidden: page.handleHide,
+    reveal: (focus) => {
+      if (focus) {
+        focusOrigin = document.activeElement ?? document.body;
+      } else if (active) {
+        missionList?.revealActive(false);
+      }
+    },
+  });
+  page.setup(selection, () => active);
+
   const visibleFeedMissionCount = $derived(visibleFeedMissions.length);
   const hasVisibleFeedMissions = $derived(visibleFeedMissionCount > 0);
   const feedIsColdLoading = $derived(page.isLoading && !hasVisibleFeedMissions);
   const feedChromeBusy = $derived(controller.isScanning || feedIsColdLoading);
+
+  // A dismissal can empty the feed before the scan has mounted its empty heading.
+  $effect(() => {
+    if (
+      !focusOrigin ||
+      feedIsColdLoading ||
+      investigationMission ||
+      page.showFilters ||
+      page.showShortcutsHelp
+    ) {
+      return;
+    }
+    // The drawer cannot restore its trigger if its mission left the feed.
+    const current = document.activeElement;
+    if (
+      active &&
+      (current === focusOrigin ||
+        current === document.body ||
+        current?.closest('[role="dialog"], [data-modal-document-fallback]'))
+    ) {
+      missionList?.revealActive(true);
+    }
+    focusOrigin = null;
+  });
 
   // Session triage progress (DAO #212)
   const triageProgress = $derived(
@@ -1144,6 +1195,7 @@
       <LastScanInfo lastScanAt={controller.lastScanAt} isScanning={controller.isScanning} />
     </div>
     <FeedToolbar
+      bind:this={toolbar}
       searchQuery={page.searchQuery}
       bind:searchInputRef={page.searchInputRef}
       bind:filterTrigger
@@ -1407,6 +1459,10 @@
       >
         {#if VirtualMissionFeed}
           <VirtualMissionFeed
+            bind:this={missionList}
+            {selection}
+            followPending={selection.state.activeId !== null &&
+              trackingPendingMissionIds.has(selection.state.activeId)}
             missions={visibleFeedMissions}
             isLoading={feedIsColdLoading}
             error={page.error}
@@ -1420,7 +1476,6 @@
             userProfile={page.profile}
             triageProgress={showAdvancedControls ? triageProgress : null}
             onReviewAll={handleClearMissionFilters}
-            onInvestigateMission={openInvestigation}
             onRetry={handleMissionFeedScanAction}
             onStartScan={handleMissionFeedScanAction}
             onClearFilters={handleClearMissionFilters}
@@ -1588,7 +1643,8 @@
       data-testid="feed-keyboard-strip"
       class="flex h-[34px] shrink-0 items-center gap-[5px] border-t border-[var(--color-panel-line)] bg-surface-white px-4 text-panel-min text-[var(--color-panel-muted)]"
     >
-      <kbd>↑</kbd> <kbd>↓</kbd> naviguer · <kbd>↵</kbd> détails
+      <kbd>↑</kbd> <kbd>↓</kbd> naviguer · <kbd>↵</kbd>
+      {selection.state.selectedId ? 'ouvrir l’annonce' : 'expliquer la note'}
     </div>
   {/if}
 

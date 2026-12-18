@@ -189,6 +189,13 @@ describe('panel selection — Escape layers', () => {
     );
     expect(typing.effects).toEqual([{ type: 'CLEAR_SEARCH' }]);
     expect(typing.state.phase).toBe('explained');
+    const emptySearch = run(
+      typing.state,
+      [{ type: 'KEY_ESCAPE' }],
+      ctx({ focus: { kind: 'editable' }, searchActive: false })
+    );
+    expect(emptySearch.state.phase).toBe('browsing');
+    expect(emptySearch.effects).toEqual([{ type: 'FOCUS_LIST', id: typing.state.activeId }]);
     expect(run(start(), [{ type: 'KEY_ESCAPE' }]).effects).toEqual([]);
   });
 });

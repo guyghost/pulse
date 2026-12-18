@@ -150,3 +150,22 @@ textarea:focus:not(:focus-visible),
   --color-panel-muted: var(--color-text-subtle);
   --color-badge-new-bg: var(--color-panel-blue-tint);
 }
+
+:root,
+.dark {
+  --color-panel-blue: var(--color-blueprint-blue);
+  --color-panel-blue-text: var(--color-link-secondary);
+}
+
+.dark .mission-list {
+  --color-panel-selected: color-mix(
+    in srgb,
+    var(--color-blueprint-blue) 12%,
+    var(--color-surface-white)
+  );
+  --color-panel-blue-text: var(--color-blueprint-blue-on-tint);
+  --color-panel-muted: var(--color-text-subtle);
+  --color-panel-ink-secondary: var(--color-text-secondary);
+  --color-panel-line: var(--color-disabled-gray);
+  --color-panel-warn: var(--color-status-orange-text);
+}

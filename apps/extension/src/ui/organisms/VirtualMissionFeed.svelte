@@ -2,6 +2,9 @@
   import type { Mission } from '$lib/core/types/mission';
   import type { MissionDwellSignal } from '$lib/core/feed/mission-arrival-queue';
   import type { FeedStory } from '$lib/core/feed/build-feed-story';
+  import { tick } from 'svelte';
+  import type { FeedSelection } from '$lib/state/feed-selection.svelte';
+  import MissionWhyBlock from '../molecules/MissionWhyBlock.svelte';
   import MissionRow from '../molecules/MissionRow.svelte';
   import type { UserProfile } from '$lib/core/types/profile';
   import { Skeleton } from '@pulse/ui';
@@ -23,7 +26,8 @@
     searchQuery = '',
     stableQueueActive = false,
     onMissionReadSignal,
-    onInvestigateMission,
+    selection,
+    followPending = false,
     userProfile = null,
     triageProgress = null,
     onReviewAll,
@@ -44,7 +48,8 @@
     searchQuery?: string;
     stableQueueActive?: boolean;
     onMissionReadSignal?: (id: string, signal: MissionDwellSignal) => void;
-    onInvestigateMission?: (mission: Mission) => void;
+    selection: FeedSelection;
+    followPending?: boolean;
     userProfile?: UserProfile | null;
     triageProgress?: SessionTriageProgress | null;
     onReviewAll?: () => void;
@@ -85,7 +90,45 @@
     visibleCount = BATCH_SIZE;
   });
 
+  const prefix = $props.id();
+  const blockId = `${prefix}-why`;
+  const optionId = (id: string) => `${prefix}-option-${encodeURIComponent(id)}`;
+  let root: HTMLDivElement;
+  let listbox = $state<HTMLDivElement>();
+  let listFocused = $state(false);
+  const activeIndex = $derived(sortedMissions.findIndex((m) => m.id === selection.state.activeId));
+
+  // A refresh may move the saved cursor far down an unfocused list. Mount
+  // that batch only when needed for keyboard focus or an open explanation.
+  $effect.pre(() => {
+    if ((listFocused || selection.state.selectedId !== null) && activeIndex >= visibleCount) {
+      visibleCount = (Math.floor(activeIndex / BATCH_SIZE) + 1) * BATCH_SIZE;
+    }
+  });
+
   const visibleMissions = $derived(sortedMissions.slice(0, visibleCount));
+  const optionIds = $derived(visibleMissions.map((mission) => optionId(mission.id)));
+  let mountedIds = $state.raw<string[]>([]);
+  let mountedSelection = $state<string | null>(null);
+  // Publish relationships only after Svelte has mounted the corresponding nodes.
+  $effect(() => {
+    mountedIds = optionIds;
+    mountedSelection = selection.state.selectedId;
+  });
+
+  export async function revealActive(focus: boolean) {
+    await tick();
+    if (!root?.isConnected || document.querySelector('[role="dialog"][aria-modal="true"]')) {
+      return;
+    }
+    const row = root.querySelector<HTMLElement>('[data-active="true"]');
+    if (focus) {
+      const target = listbox ?? root.querySelector<HTMLElement>('h3');
+      target?.focus({ preventScroll: Boolean(listbox) });
+    }
+    row?.scrollIntoView?.({ block: 'nearest' });
+  }
+
   const hasMore = $derived(visibleCount < sortedMissions.length);
   const remainingCount = $derived(sortedMissions.length - visibleCount);
 
@@ -128,7 +171,7 @@
   }
 </script>
 
-<div class="flex flex-col gap-3">
+<div bind:this={root} class="flex flex-col gap-3">
   {#if isLoading && sortedMissions.length === 0}
     {#each Array(3) as _, i (i)}
       <div class="section-card rounded-xl p-4 space-y-3">
@@ -215,20 +258,54 @@
       />
     {/if}
 
-    <!-- Lazy-loaded list: renders only visibleCount missions, loads more on scroll -->
-    {#key stableQueueActive}
-      <div>
+    <div class="mission-list relative">
+      <div
+        bind:this={listbox}
+        role="listbox"
+        onfocus={() => {
+          listFocused = true;
+          if (listbox?.matches(':focus-visible')) {
+            void revealActive(false);
+          }
+        }}
+        onblur={() => (listFocused = false)}
+        tabindex="0"
+        aria-label="Missions"
+        aria-owns={mountedIds.join(' ') || undefined}
+        aria-activedescendant={mountedIds[activeIndex]}
+        class="sr-only"
+      ></div>
+      {#key stableQueueActive}
         {#each visibleMissions as mission (mission.id)}
-          <MissionRow
-            {mission}
-            isSeen={seenSet.has(mission.id)}
-            profile={userProfile}
-            onReadSignal={(signal) => onMissionReadSignal?.(mission.id, signal)}
-            onInvestigate={() => onInvestigateMission?.(mission)}
-          />
+          {@const selected = mission.id === selection.state.selectedId}
+          <div data-active={mission.id === selection.state.activeId} class:selected>
+            <MissionRow
+              {mission}
+              id={optionId(mission.id)}
+              blockId={selected && mountedSelection === mission.id ? blockId : undefined}
+              isSeen={seenSet.has(mission.id)}
+              profile={userProfile}
+              onReadSignal={(signal) => onMissionReadSignal?.(mission.id, signal)}
+              onSelect={() => {
+                listbox?.focus({ preventScroll: true });
+                selection.select(mission.id);
+              }}
+            />
+            {#if selected}
+              <MissionWhyBlock
+                id={blockId}
+                {mission}
+                profile={userProfile}
+                canFollow={selection.canFollow && !followPending}
+                followed={selection.followed}
+                hidden={selection.hidden}
+                onActivate={selection.activate}
+              />
+            {/if}
+          </div>
         {/each}
-      </div>
-    {/key}
+      {/key}
+    </div>
 
     <!-- Sentinel for IntersectionObserver auto-loading -->
     {#if hasMore}
@@ -256,3 +333,24 @@
     </p>
   {/if}
 </div>
+
+<style>
+  .selected {
+    position: relative;
+    border-bottom: 1px solid var(--color-panel-line);
+  }
+
+  .selected::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 3px;
+    background: var(--color-panel-blue);
+    pointer-events: none;
+  }
+
+  [role='listbox']:focus-visible ~ [data-active='true'] {
+    outline: 2px solid var(--color-panel-blue);
+    outline-offset: -2px;
+  }
+</style>
