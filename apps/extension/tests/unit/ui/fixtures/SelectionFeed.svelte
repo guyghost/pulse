@@ -12,7 +12,7 @@
     initial: Mission[];
     options: Omit<
       Parameters<typeof createFeedSelection>[0],
-      'missions' | 'tracking' | 'trackingLoaded'
+      'missions' | 'segment' | 'tracking' | 'trackingLoaded'
     >;
   } = $props();
   let missions = $state.raw(untrack(() => initial));
@@ -21,6 +21,7 @@
   export const selection = createFeedSelection({
     ...untrack(() => options),
     missions: () => missions,
+    segment: () => 'toReview',
     tracking: () => tracking,
     trackingLoaded: () => loaded,
   });
@@ -35,4 +36,12 @@
   }
 </script>
 
-<VirtualMissionFeed {missions} {selection} />
+<VirtualMissionFeed
+  {missions}
+  {selection}
+  surface={{ kind: 'list' }}
+  onStartScan={() => {}}
+  onProfile={() => {}}
+  onFilters={() => {}}
+  onShowAll={() => {}}
+/>

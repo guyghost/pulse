@@ -60,6 +60,9 @@ async function seedDailyMissions(page: Page, selected = false) {
   }, selected);
   await page.reload();
   await dismissFeedTour(page);
+  if (selected) {
+    await page.getByRole('tab', { name: 'Toutes' }).click();
+  }
   await expect(missionCards(page).filter({ hasText: 'Mission quotidienne 1' })).toBeVisible();
   const records = await page.evaluate(
     async () => (await chrome.runtime.sendMessage({ type: 'GET_TRACKINGS' })).payload
@@ -112,6 +115,7 @@ for (const width of [320, 400]) {
     await expect(card.getByText('Envoyée', { exact: true })).toBeVisible();
     await expectSingleConfirmation(page);
     await closeMissionDetails(card);
+    await page.getByRole('tab', { name: 'Toutes' }).click();
     const trigger = page.getByRole('button', { name: 'Afficher les filtres', exact: true });
     await trigger.click();
     const dialog = page.getByRole('dialog', { name: 'Filtrer les missions' });

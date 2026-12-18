@@ -157,7 +157,10 @@ test('S and X act on the active mission, ignore repeat, and restore through h', 
   await page.keyboard.press('Home');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('s');
-  await page.keyboard.press('Space');
+  await expect(rows).toHaveCount(9);
+  await expectActive(page, 1);
+  await page.getByRole('tab', { name: 'Toutes' }).click();
+  await rows.nth(1).click();
   const followed = why(page).getByRole('button', { name: 'Suivie' });
   await expect(followed).toBeDisabled();
   await page.keyboard.press('Escape');

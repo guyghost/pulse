@@ -29,7 +29,10 @@ test('broken connector alert stays visible on an empty idle feed', async ({ page
   await page.goto(SIDE_PANEL);
   await dismissFeedTour(page);
 
-  await expect(page.getByText('Santé des connecteurs', { exact: true })).toBeVisible({
-    timeout: 15_000,
-  });
+  const banner = page.getByRole('status').filter({ hasText: 'Hiway · Source à vérifier' });
+  await expect(banner.getByRole('button', { name: 'Activer et scanner' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Aucune mission trouvée' })).toBeVisible();
+  await expect(page.getByText(/Dernier scan/).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Vérifier mes critères' }).click();
+  await expect(page.getByTestId('page-profile')).toBeVisible();
 });

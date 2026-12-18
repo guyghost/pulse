@@ -103,7 +103,7 @@ test(
     // (App.svelte) renders a different placeholder, so this also proves the
     // real onboarding mounted — not the skeleton.
     await expect(
-      page.getByRole('heading', { name: /Toutes vos missions freelance/ })
+      page.getByRole('heading', { name: /Toutes tes missions freelance/ })
     ).toBeVisible();
     await assertNoBlankOrLoadError(page);
 

@@ -36,7 +36,7 @@ test.describe('Hidden Missions Flow', () => {
     await hideMission(card);
 
     await expectMissionCount(page, initialCount - 1);
-    await expect(page.getByRole('button', { name: /Voir les ignorées/ })).toBeVisible({
+    await expect(page.getByRole('button', { name: /Voir les écartées/ })).toBeVisible({
       timeout: 5000,
     });
   });
@@ -59,13 +59,13 @@ test.describe('Hidden Missions Flow', () => {
       .getByRole('menuitemcheckbox', { name: 'Restaurer' })
       .click();
     await closeMissionDetails(dialog);
-    await expect(page.getByRole('button', { name: /Masquer les ignorées/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Masquer les écartées/ })).toHaveCount(0);
   });
 
   test('hidden missions link is not visible when none are hidden', async ({ page }) => {
     await clearAndInjectMissions(page, 5);
 
-    await expect(page.getByRole('button', { name: /Voir les ignorées/ })).not.toBeVisible();
+    await expect(page.getByRole('button', { name: /Voir les écartées/ })).not.toBeVisible();
   });
 
   test('combining hide and favorite filters works', async ({ page }) => {
@@ -86,7 +86,7 @@ test.describe('Hidden Missions Flow', () => {
     // Back to all — same dashboard toggle
     await favoritesToggle(page).click();
     await expectMissionCount(page, initialCount - 1);
-    await expect(page.getByRole('button', { name: /Voir les ignorées/ })).toBeVisible({
+    await expect(page.getByRole('button', { name: /Voir les écartées/ })).toBeVisible({
       timeout: 5000,
     });
   });

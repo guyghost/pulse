@@ -26,6 +26,20 @@ import type {
   FeedViewFilters,
   SavedFeedView,
 } from '$lib/core/types/feed-view';
+import {
+  countSegments,
+  filterSegment,
+  resolvePanelSurface,
+  type PanelSegment,
+} from '$lib/core/panel';
+import type { FeedStoryActionId } from '$lib/core/feed/build-feed-story';
+import { computeCatchUpBriefing } from '$lib/core/feed/catch-up-briefing';
+import {
+  DEFAULT_CONNECTED_ALERT_PREFERENCES,
+  type ConnectedAlertPreferences,
+} from '$lib/core/types/alert-preferences';
+import type { MissionTracking } from '$lib/core/types/tracking';
+import type { TrackingState } from './tracking.svelte';
 import type { FeedSelection } from './feed-selection.svelte';
 import type { FeedState } from './feed.svelte';
 import type { FeedController } from '$lib/shell/facades/feed-controller.svelte';
@@ -314,7 +328,13 @@ export function createFeedPageState(
     search(query: string): void;
     clearSearch(): void;
   },
-  controller: FeedController
+  controller: FeedController,
+  getTrackingStore: () => {
+    readonly state: TrackingState;
+    getTrackingForMission(
+      id: string
+    ): Pick<MissionTracking, 'currentStatus' | 'nextActionAt'> | undefined;
+  } | null = () => null
 ) {
   // ============================================================
   // Mutable $state fields — accessible directly for bind:
@@ -336,6 +356,11 @@ export function createFeedPageState(
   });
   let showFavoritesOnly = $state(false);
   let showHidden = $state(false);
+  let segment = $state<PanelSegment>('toReview');
+  let alertPreferences = $state<ConnectedAlertPreferences>(DEFAULT_CONNECTED_ALERT_PREFERENCES);
+  let showAlertOnly = $state(false);
+  let lastVisitAt = $state<Date | null>(null);
+  let waveActive = $state(false);
   let filterSheetState = $state(createFeedFilterSheetState());
   let selectedStacks = $state<string[]>([]);
   let selectedSource = $state<MissionSource | null>(null);
@@ -510,7 +535,9 @@ export function createFeedPageState(
     ].filter((value) => value !== null).length +
       selectedStacks.length +
       Number(showNewOnly) +
-      Number(showFavoritesOnly)
+      Number(showFavoritesOnly) +
+      Number(showAlertOnly) +
+      Number(waveActive)
   );
   const filterActive = $derived(searchQuery.trim().length > 0 || activeFilterCount > 0);
   const showFilters = $derived(filterSheetState.value === 'open');
@@ -609,20 +636,16 @@ export function createFeedPageState(
     return input.filter((mission) => !seenSet.has(mission.id));
   }
 
+  const focusMissions = $derived(
+    focusMode === 'focused' && focusIntent ? selectFocusMissions(allMissions, focusIntent) : []
+  );
+  const focusActive = $derived(focusMissions.length > 0);
+
   function resolveScopedList(input: Mission[]): Mission[] {
     // Focus lens (F1, F2): when focused, the feed shows ONLY the missions from
     // the consumed deep-link intent, regardless of seen/new/source filters.
-    if (focusMode === 'focused' && focusIntent) {
-      const focused = selectFocusMissions(allMissions, focusIntent);
-      if (focused.length > 0) {
-        if (sortBy === 'personalized') {
-          return sortByLocalFeedback(focused, feedback);
-        }
-        if (sortBy === 'score') {
-          return rankMissions(focused, new Date());
-        }
-        return sortMissions(focused, sortBy);
-      }
+    if (focusActive) {
+      return sortCurrentMissions(focusMissions);
     }
 
     const scopedMissions =
@@ -828,6 +851,93 @@ export function createFeedPageState(
 
   const displayMissions = $derived(resolveScopedList(sourceCountBaseMissions));
 
+  const matchesAlert = $derived.by(() => {
+    const { enabled, scoreThreshold, minDailyRate, requiredStacks } = alertPreferences;
+    if (!enabled) {
+      return () => false;
+    }
+    const stacks = new Set(
+      requiredStacks.map((stack) => stack.toLowerCase().trim()).filter(Boolean)
+    );
+    return (mission: Mission) =>
+      getMissionScore(mission) >= scoreThreshold &&
+      (minDailyRate <= 0 || (mission.tjm ?? 0) >= minDailyRate) &&
+      (!stacks.size || mission.stack.some((stack) => stacks.has(stack.toLowerCase())));
+  });
+  const alertMissions = $derived(displayMissions.filter(matchesAlert));
+  const missionsBeforeWave = $derived(showAlertOnly ? alertMissions : displayMissions);
+  const briefing = $derived(computeCatchUpBriefing(missionsBeforeWave, lastVisitAt, new Date()));
+  const trackingLoaded = $derived(getTrackingStore()?.state === 'loaded');
+  const coldLoading = $derived((isLoading || controller.isScanning) && totalMissions === 0);
+
+  // Keep the original mission objects for the list and adapt only the triage fields.
+  const scopedMissions = $derived.by(() => {
+    const waveIds =
+      waveActive && briefing?.waveMissionIds.length ? new Set(briefing.waveMissionIds) : null;
+    const scope = waveIds
+      ? missionsBeforeWave.filter(({ id }) => waveIds.has(id))
+      : missionsBeforeWave;
+    const tracking = getTrackingStore();
+    return scope.map((mission) => {
+      const record = tracking?.getTrackingForMission(mission.id);
+      return {
+        mission,
+        id: mission.id,
+        trackingStatus: record?.currentStatus ?? null,
+        nextActionAt: record?.nextActionAt,
+        hidden: mission.id in hidden,
+      };
+    });
+  });
+  const counts = $derived(countSegments(scopedMissions, { showHidden }));
+  const segmentMissions = $derived.by(() => {
+    // F1: the sorted notification targets bypass alerts, the wave and triage.
+    if (focusActive) {
+      return displayMissions;
+    }
+    if (!trackingLoaded || coldLoading) {
+      return [];
+    }
+    return filterSegment(scopedMissions, segment, { showHidden }).map(({ mission }) => mission);
+  });
+
+  const storyCounts = $derived.by(() => {
+    const scope = trackingLoaded ? segmentMissions : displayMissions;
+    let newCount = 0;
+    let highScoreCount = 0;
+    for (const mission of scope) {
+      if (!seenSet.has(mission.id)) {
+        newCount++;
+      }
+      if (matchesAlert(mission)) {
+        highScoreCount++;
+      }
+    }
+    return { newCount, highScoreCount, visibleCount: scope.length };
+  });
+
+  function resolveSurface(action: FeedStoryActionId) {
+    if (focusActive) {
+      return { kind: 'list' } as const;
+    }
+    return resolvePanelSurface({
+      loading: coldLoading,
+      trackingLoaded,
+      // An empty review segment can still have cached missions in « Toutes ».
+      blockingStory:
+        visibleCount === 0 &&
+        (action === 'retry-scan' ||
+          action === 'enable-sources' ||
+          action === 'open-platform' ||
+          action === 'offline-noop'),
+      hasCompletedScan: controller.lastScanAt !== null,
+      segment,
+      counts,
+      filtersActive: filterActive,
+      activeFilterCount,
+    });
+  }
+
   // Session triage scope (DAO #212): exactly the displayed scope (search,
   // connector, decision and source filters, focus lens) but with hidden missions
   // kept in so they count as qualified (core/feed/session-triage.ts) instead of
@@ -862,10 +972,6 @@ export function createFeedPageState(
     isArrivalStackRenderable({ ...arrivalQueueState, presentation: feedPresentation })
   );
 
-  // Focus-lens derived views for the banner UI.
-  const focusMissions = $derived(
-    focusMode === 'focused' && focusIntent ? selectFocusMissions(allMissions, focusIntent) : []
-  );
   const focusSinceLabel = $derived(
     focusIntent ? formatFocusSince(focusIntent.triggeredAt, Date.now()) : ''
   );
@@ -879,9 +985,11 @@ export function createFeedPageState(
   });
 
   const visibleCount = $derived(displayMissions.length);
-  const filterSheetPreviewCount = $derived(visibleCount);
   const missionListResetKey = $derived(
     [
+      segment,
+      showAlertOnly,
+      waveActive,
       searchQuery.trim(),
       sortBy,
       selectedSource ?? '',
@@ -1105,6 +1213,9 @@ export function createFeedPageState(
   function toggleHiddenFilter(): void {
     activeSavedViewId = null;
     showHidden = !showHidden;
+    if (showHidden) {
+      segment = 'all';
+    }
   }
 
   function toggleStack(stack: string): void {
@@ -1219,6 +1330,8 @@ export function createFeedPageState(
     if (transition.command.type === 'SYNC_FILTERS') {
       if (event.type === 'RESET_FILTERS') {
         showFavoritesOnly = false;
+        showAlertOnly = false;
+        waveActive = false;
       }
       applyFilterDraft(transition.command.filters);
     }
@@ -1255,8 +1368,23 @@ export function createFeedPageState(
     decisionPreset = null;
     showNewOnly = false;
     showFavoritesOnly = false;
+    showAlertOnly = false;
+    waveActive = false;
     dismissFilterSheet('button');
     exitStableNewQueue();
+  }
+
+  function revealCachedMissions(): void {
+    if (segmentMissions.length > 0) {
+      return;
+    }
+    if (filterActive) {
+      clearAllFilters();
+    }
+    // Read the updated counts: clearing filters may have restored the review list.
+    if (counts.toReview === 0 && counts.all > 0) {
+      segment = 'all';
+    }
   }
 
   function currentFilters(): FeedViewFilters {
@@ -1425,6 +1553,9 @@ export function createFeedPageState(
     showNewOnly = filters.showNewOnly;
     showFavoritesOnly = filters.showFavoritesOnly;
     showHidden = filters.showHidden;
+    if (showHidden) {
+      segment = 'all';
+    }
     sortBy = filters.sortBy;
     setFeedSortBy(filters.sortBy).catch(() => {});
     if (filters.searchQuery.trim()) {
@@ -1537,6 +1668,13 @@ export function createFeedPageState(
       ) {
         focusMode = 'idle';
         focusIntent = null;
+      }
+    });
+
+    // A notification temporarily replaces the scope. Preserve its previous filters.
+    $effect(() => {
+      if (waveActive && !focusActive && !briefing?.waveMissionIds.length) {
+        waveActive = false;
       }
     });
 
@@ -1844,6 +1982,52 @@ export function createFeedPageState(
       setFeedSortBy(v).catch(() => showToast('Impossible d’enregistrer le tri.', 'error'));
     },
 
+    get segment() {
+      return segment;
+    },
+    setSegment(value: PanelSegment) {
+      segment = value;
+    },
+    get trackingLoaded() {
+      return trackingLoaded;
+    },
+    get segmentMissions() {
+      return segmentMissions;
+    },
+    get storyCounts() {
+      return storyCounts;
+    },
+    get toReviewCount() {
+      return !trackingLoaded || coldLoading ? null : counts.toReview;
+    },
+    get alertPreferences() {
+      return alertPreferences;
+    },
+    set alertPreferences(value: ConnectedAlertPreferences) {
+      alertPreferences = value;
+    },
+    get alertMatchCount() {
+      return alertMissions.length;
+    },
+    get showAlertOnly() {
+      return showAlertOnly;
+    },
+    set showAlertOnly(value: boolean) {
+      showAlertOnly = value;
+    },
+    set lastVisitAt(value: Date | null) {
+      lastVisitAt = value;
+    },
+    get briefing() {
+      return briefing;
+    },
+    get waveActive() {
+      return waveActive;
+    },
+    set waveActive(value: boolean) {
+      waveActive = value;
+    },
+    resolveSurface,
     get showFavoritesOnly() {
       return showFavoritesOnly;
     },
@@ -1857,7 +2041,7 @@ export function createFeedPageState(
       return filterSheetDraft;
     },
     get filterSheetPreviewCount() {
-      return filterSheetPreviewCount;
+      return segmentMissions.length;
     },
     get selectedStacks() {
       return selectedStacks;
@@ -1978,6 +2162,9 @@ export function createFeedPageState(
     get activeFilterCount() {
       return activeFilterCount;
     },
+    get panelFilterCount() {
+      return activeFilterCount;
+    },
     get filterActive() {
       return filterActive;
     },
@@ -2054,6 +2241,9 @@ export function createFeedPageState(
     get focusMode() {
       return focusMode;
     },
+    get focusActive() {
+      return focusActive;
+    },
     get focusMissions() {
       return focusMissions;
     },
@@ -2124,6 +2314,7 @@ export function createFeedPageState(
     toggleCompare,
     clearComparison,
     clearAllFilters,
+    revealCachedMissions,
     applyFocusIntent,
     dismissFocus,
 

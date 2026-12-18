@@ -43,6 +43,10 @@
     onSort,
     favoritesOnly = false,
     onToggleFavorites,
+    alertsOnly = false,
+    onToggleAlerts,
+    waveOnly = false,
+    onToggleWave,
     savedViews = [],
     onSaveView,
     onApplyView,
@@ -58,6 +62,10 @@
     onSort?: (value: import('$lib/core/types/feed-view').FeedSortBy) => void;
     favoritesOnly?: boolean;
     onToggleFavorites?: () => void;
+    alertsOnly?: boolean;
+    onToggleAlerts?: () => void;
+    waveOnly?: boolean;
+    onToggleWave?: () => void;
     savedViews?: import('$lib/core/types/feed-view').SavedFeedView[];
     onSaveView?: (name: string) => Promise<void>;
     onApplyView?: (id: string) => void;
@@ -243,14 +251,20 @@
 
     <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5">
       <section class="space-y-3 py-3" aria-label="Commandes du feed">
-        <button
-          type="button"
-          class="soft-ring min-h-11 rounded-xl border border-border-light px-3 text-caption"
-          aria-pressed={favoritesOnly}
-          onclick={onToggleFavorites}
-        >
-          Favoris
-        </button>
+        <div class="flex flex-wrap gap-2">
+          {#each [{ name: 'Favoris', active: favoritesOnly, toggle: onToggleFavorites }, { name: 'Alertes', active: alertsOnly, toggle: onToggleAlerts }, { name: 'Vague du jour', active: waveOnly, toggle: onToggleWave }] as filter (filter.name)}
+            {#if filter.toggle}
+              <button
+                type="button"
+                class="soft-ring min-h-11 rounded-xl border border-border-light px-3 text-panel-min aria-pressed:bg-blueprint-blue-strong aria-pressed:text-white"
+                aria-pressed={filter.active}
+                onclick={filter.toggle}
+              >
+                {filter.name}
+              </button>
+            {/if}
+          {/each}
+        </div>
         <label class="block text-caption">
           Trier les missions
           <select

@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures';
 import {
+  allMissionsToggle,
   expectMissionCount,
   getMissionTotalCount,
   openDevPanel,
@@ -44,6 +45,7 @@ test.describe('DevPanel', () => {
     await devPanel(page).getByRole('button', { name: 'inject', exact: true }).click();
     await closeDevPanel(page);
 
+    await allMissionsToggle(page).click();
     // Verify exact count is displayed
     await expectMissionCount(page, injectCount, 3000);
   });
@@ -56,7 +58,7 @@ test.describe('DevPanel', () => {
     // Should show onboarding — the welcome screen of the machine-driven flow.
     // ("Configurez votre premier scan" is only the lazy-load fallback shell.)
     await expect(
-      page.getByRole('heading', { name: 'Toutes vos missions freelance' })
+      page.getByRole('heading', { name: 'Toutes tes missions freelance' })
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Commencer', exact: true })).toBeVisible();
   });

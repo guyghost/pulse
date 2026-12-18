@@ -362,7 +362,7 @@ export const FeedShortcuts = {
 
   TOGGLE_HIDDEN: {
     key: 'h',
-    description: 'Afficher/masquer missions ignorées',
+    description: 'Afficher/masquer missions écartées',
     category: ShortcutCategories.FILTERS,
   } satisfies ShortcutConfig,
 } as const;

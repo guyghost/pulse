@@ -7,7 +7,9 @@
   import MissionWhyBlock from '../molecules/MissionWhyBlock.svelte';
   import MissionRow from '../molecules/MissionRow.svelte';
   import type { UserProfile } from '$lib/core/types/profile';
-  import { Skeleton } from '@pulse/ui';
+  import type { PanelSurface } from '$lib/core/panel';
+  import PanelEmptyState from '../molecules/PanelEmptyState.svelte';
+  import FeedSkeleton from '../molecules/FeedSkeleton.svelte';
   import { Icon } from '@pulse/ui';
   import OperationalEmptyState from '../molecules/OperationalEmptyState.svelte';
   import InboxZeroCompletionCard from '../molecules/InboxZeroCompletionCard.svelte';
@@ -17,13 +19,12 @@
 
   const {
     missions = [],
-    isLoading = false,
+    surface,
+    story,
     error = null,
     seenIds = [],
     sortBy = 'score',
     resetKey = '',
-    filterActive = false,
-    searchQuery = '',
     stableQueueActive = false,
     onMissionReadSignal,
     selection,
@@ -31,21 +32,19 @@
     userProfile = null,
     triageProgress = null,
     onReviewAll,
-    onRetry,
     onStartScan,
-    onClearFilters,
-    emptyStory = null,
-    suppressEmptyState = false,
-    onEmptyPrimaryAction,
+    onStoryAction,
+    onProfile,
+    onFilters,
+    onShowAll,
   }: {
     missions?: Mission[];
-    isLoading?: boolean;
+    surface: PanelSurface;
+    story?: FeedStory;
     error?: string | null;
     seenIds?: string[];
     sortBy?: 'score' | 'date' | 'tjm' | 'personalized';
     resetKey?: string;
-    filterActive?: boolean;
-    searchQuery?: string;
     stableQueueActive?: boolean;
     onMissionReadSignal?: (id: string, signal: MissionDwellSignal) => void;
     selection: FeedSelection;
@@ -53,14 +52,11 @@
     userProfile?: UserProfile | null;
     triageProgress?: SessionTriageProgress | null;
     onReviewAll?: () => void;
-    onRetry?: () => void;
-    onStartScan?: () => void;
-    onClearFilters?: () => void;
-    /** Operational empty from `buildFeedStory` — single source of copy/CTA. */
-    emptyStory?: FeedStory | null;
-    /** Parent already rendered the empty story — do not show a second card. */
-    suppressEmptyState?: boolean;
-    onEmptyPrimaryAction?: () => void;
+    onStartScan: () => void;
+    onStoryAction?: () => void;
+    onProfile: () => void;
+    onFilters: () => void;
+    onShowAll: () => void;
   } = $props();
 
   // Unwrap Svelte 5 $state proxy — proxied arrays aren't iterable in template context
@@ -123,7 +119,7 @@
     }
     const row = root.querySelector<HTMLElement>('[data-active="true"]');
     if (focus) {
-      const target = listbox ?? root.querySelector<HTMLElement>('h3');
+      const target = listbox ?? root.querySelector<HTMLElement>('h2, h3');
       target?.focus({ preventScroll: Boolean(listbox) });
     }
     row?.scrollIntoView?.({ block: 'nearest' });
@@ -171,74 +167,26 @@
   }
 </script>
 
-<div bind:this={root} class="flex flex-col gap-3">
-  {#if isLoading && sortedMissions.length === 0}
-    {#each Array(3) as _, i (i)}
-      <div class="section-card rounded-xl p-4 space-y-3">
-        <Skeleton width="58%" height="1.15rem" />
-        <Skeleton width="34%" height="0.8rem" />
-        <div class="flex gap-2">
-          <Skeleton width="3rem" height="1.25rem" variant="circle" />
-          <Skeleton width="4rem" height="1.25rem" variant="circle" />
-          <Skeleton width="3.5rem" height="1.25rem" variant="circle" />
-        </div>
-        <Skeleton width="100%" height="3rem" />
+<div bind:this={root} class="flex flex-1 flex-col gap-3">
+  {#if surface.kind === 'loading'}
+    <FeedSkeleton />
+  {:else if surface.kind === 'operationalStory'}
+    {#if story}
+      <div data-testid="feed-list-empty">
+        <OperationalEmptyState
+          title={story.title}
+          description={error && story.primaryActionId === 'retry-scan' ? error : story.description}
+          severity={story.severity}
+          statusLabel={story.statusLabel}
+          icon={story.primaryActionIcon}
+          primaryActionLabel={story.primaryActionLabel}
+          primaryActionIcon={story.primaryActionIcon}
+          onPrimaryAction={onStoryAction}
+        />
       </div>
-    {/each}
-  {:else if suppressEmptyState && sortedMissions.length === 0}
-    <!-- Parent already rendered the operational empty story. Stay silent. -->
-  {:else if emptyStory && sortedMissions.length === 0}
-    <div data-testid="feed-list-empty">
-      <OperationalEmptyState
-        title={emptyStory.title}
-        description={error && emptyStory.primaryActionId === 'retry-scan'
-          ? error
-          : emptyStory.description}
-        severity={emptyStory.severity}
-        statusLabel={emptyStory.statusLabel}
-        icon={emptyStory.primaryActionIcon}
-        proofLabel="Feed actuel"
-        proofValue="0 mission"
-        primaryActionLabel={emptyStory.primaryActionLabel}
-        primaryActionIcon={emptyStory.primaryActionIcon}
-        onPrimaryAction={onEmptyPrimaryAction ?? onStartScan}
-      />
-    </div>
-  {:else if error && sortedMissions.length === 0}
-    <OperationalEmptyState
-      title="Impossible de récupérer les missions"
-      description={error}
-      severity="critical"
-      statusLabel="Incident"
-      icon="triangle-alert"
-      proofLabel="Résultat affiché"
-      proofValue="0 mission"
-      primaryActionLabel="Réessayer le scan"
-      primaryActionIcon="refresh-cw"
-      secondaryActionLabel={filterActive ? 'Réinitialiser les filtres' : null}
-      secondaryActionIcon="filter-x"
-      onPrimaryAction={onRetry}
-      onSecondaryAction={onClearFilters}
-    />
-  {:else if sortedMissions.length === 0 && filterActive}
-    <OperationalEmptyState
-      title={searchQuery.trim()
-        ? `Aucune mission pour « ${searchQuery.trim()} »`
-        : 'Aucune mission ne correspond à cette décision'}
-      description={searchQuery.trim()
-        ? 'Des missions sont disponibles, mais aucune ne correspond à cette recherche.'
-        : 'Aucune mission ne correspond aux filtres actuels. Élargissez les critères avant de relancer un scan.'}
-      severity="attention"
-      statusLabel={searchQuery.trim() ? 'Recherche sans résultat' : 'Filtre trop strict'}
-      icon="filter-x"
-      proofLabel="Résultat filtré"
-      proofValue="0 mission"
-      primaryActionLabel={searchQuery.trim() ? 'Effacer la recherche' : 'Réinitialiser les filtres'}
-      primaryActionIcon="filter-x"
-      onPrimaryAction={onClearFilters}
-    />
-  {:else if sortedMissions.length === 0}
-    <!-- No generic never-scanned fallback — `buildFeedStory` owns that copy. -->
+    {/if}
+  {:else if surface.kind !== 'list'}
+    <PanelEmptyState kind={surface.kind} onScan={onStartScan} {onProfile} {onFilters} {onShowAll} />
   {:else}
     {#if error}
       <div class="section-card rounded-xl flex items-center gap-3 px-4 py-3">
