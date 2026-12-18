@@ -534,16 +534,13 @@
 
   const visibleFeedMissionCount = $derived(visibleFeedMissions.length);
   const hasVisibleFeedMissions = $derived(visibleFeedMissionCount > 0);
-  const alertMatchCount = $derived(page.alertMatchCount);
   const feedStory = $derived(
     buildFeedStory({
       error: page.error,
       isOffline: page.isOffline,
-      brokenConnectorCount: page.dashboardSummary.visibleCount ? brokenConnectors.length : 0,
+      brokenConnectorCount: page.visibleCount ? brokenConnectors.length : 0,
       firstBrokenConnectorName: brokenConnectors[0]?.connectorName ?? null,
-      newCount: page.dashboardSummary.newCount,
-      highScoreCount: alertMatchCount,
-      visibleCount: page.dashboardSummary.visibleCount,
+      ...page.storyCounts,
       alertEnabled: page.alertPreferences.enabled,
       alertScoreThreshold: page.alertPreferences.scoreThreshold,
       hasCompletedScan: controller.lastScanAt !== null,
@@ -559,7 +556,9 @@
   const surface = $derived(page.resolveSurface(feedStory.primaryActionId));
   const surfaceKind = $derived(surface.kind);
   const feedIsColdLoading = $derived(surfaceKind === 'loading');
-  const feedChromeBusy = $derived(controller.isScanning || feedIsColdLoading);
+  const feedChromeBusy = $derived(
+    controller.isScanning || (page.isLoading && !hasVisibleFeedMissions)
+  );
   const emptyContent = $derived(
     surfaceKind === 'list' || surfaceKind === 'loading' || surfaceKind === 'operationalStory'
       ? null
@@ -573,7 +572,7 @@
   );
   const storyShownInHero = $derived(
     !feedIsColdLoading &&
-      page.dashboardSummary.visibleCount > 0 &&
+      hasVisibleFeedMissions &&
       feedStory.primaryActionId !== 'recheck-sources' &&
       (feedStory.severity === 'critical' ||
         feedStory.severity === 'incident' ||
@@ -591,7 +590,7 @@
     pendingEmptyFocus = Boolean(
       previousList?.segment === segment &&
       previousList.catalogue === catalogue &&
-      emptyContent !== null &&
+      (emptyContent !== null || kind === 'operationalStory') &&
       active &&
       document.activeElement !== page.searchInputRef
     );
@@ -640,7 +639,7 @@
 
   // Focus lens (notification deep-link): banner shows when the feed is filtered
   // to the notified missions. See src/models/notification-deep-link.model.md.
-  const focusActive = $derived(page.focusMode === 'focused' && page.focusMissions.length > 0);
+  const focusActive = $derived(page.focusActive);
   const arrivalDrawerExpanded = $derived(
     page.arrivalStackState.value === 'open' ||
       page.arrivalStackState.value === 'refreshing' ||
@@ -706,7 +705,7 @@
     prevScanAt = ts;
     scanSummary = buildScanSummary({
       newCount: page.dashboardSummary.newCount,
-      highScoreCount: alertMatchCount,
+      highScoreCount: page.alertMatchCount,
       brokenConnectorCount: brokenConnectors.length,
       alertScoreThreshold: page.alertPreferences.scoreThreshold,
     });
@@ -742,11 +741,14 @@
       case 'offline-noop':
         return;
       case 'scroll-feed':
-        if (feedStory.statusLabel === 'À traiter' && page.dashboardSummary.newCount > 0) {
+        if (feedStory.statusLabel === 'À traiter' && page.storyCounts.newCount > 0) {
           if (!page.showNewOnly) {
             page.toggleNewOnly();
           }
-        } else if (feedStory.statusLabel === 'Priorités prêtes' && alertMatchCount > 0) {
+        } else if (
+          feedStory.statusLabel === 'Priorités prêtes' &&
+          page.storyCounts.highScoreCount > 0
+        ) {
           page.showAlertOnly = true;
         }
         if (hasVisibleFeedMissions) {

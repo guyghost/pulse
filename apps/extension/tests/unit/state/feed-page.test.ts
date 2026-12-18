@@ -310,6 +310,25 @@ describe('feed page state', () => {
     expect(page.toReviewCount).toBe(1);
   });
 
+  it('scopes suggestions to the current segment without blocking an all-reviewed feed', () => {
+    const feed = createFeedStore();
+    const followed = makeMission({ id: 'followed', score: 95 });
+    feed.setMissions([followed, makeMission({ id: 'pending', score: 75 })]);
+    const page = createFeedPageState(feed, makeController(), () => ({
+      state: 'loaded',
+      getTrackingForMission: (id) =>
+        id === followed.id ? { currentStatus: 'selected', nextActionAt: null } : undefined,
+    }));
+    page.alertPreferences = { ...page.alertPreferences, scoreThreshold: 90 };
+    expect(page.storyCounts).toEqual({ newCount: 1, highScoreCount: 0, visibleCount: 1 });
+    page.setSegment('all');
+    expect(page.storyCounts).toEqual({ newCount: 2, highScoreCount: 1, visibleCount: 2 });
+    page.setSegment('toReview');
+    feed.setMissions([followed]);
+    expect(page.storyCounts).toEqual({ newCount: 0, highScoreCount: 0, visibleCount: 0 });
+    expect(page.resolveSurface('open-platform')).toEqual({ kind: 'emptyAllReviewed' });
+  });
+
   it('switches to Toutes when the h shortcut enables dismissed missions', () => {
     const feed = createFeedStore();
     feed.setMissions([makeMission()]);
@@ -408,6 +427,26 @@ describe('feed page state', () => {
 
     expect(page.favoritePendingIds.has('mission-1')).toBe(false);
     expect(page.favorites).toHaveProperty('mission-1');
+  });
+
+  it('stops restricting results when a search removes the entire wave', () => {
+    const feed = createFeedStore();
+    const page = createFeedPageState(feed, makeController(), () => ({
+      state: 'loaded',
+      getTrackingForMission: () => undefined,
+    }));
+    feed.setMissions([
+      makeMission({ id: 'fresh', title: 'Svelte', scrapedAt: new Date() }),
+      makeMission({ id: 'older', title: 'Rust', scrapedAt: new Date(0) }),
+    ]);
+    page.lastVisitAt = new Date(Date.now() - 3_600_000);
+    page.waveActive = true;
+    expect(page.segmentMissions.map(({ id }) => id)).toEqual(['fresh']);
+
+    feed.search('Rust');
+    expect(page.briefing).toBeNull();
+    expect(page.segmentMissions.map(({ id }) => id)).toEqual(['older']);
+    expect(page.resolveSurface('scroll-feed')).toEqual({ kind: 'list' });
   });
 
   it('counts alerts and the wave once each alongside other panel filters', () => {
@@ -528,6 +567,44 @@ describe('feed page state', () => {
 
     expect(page.displayMissions.map((mission) => mission.id)).toEqual(['focused-1']);
     expect(page.focusMissions.map((mission) => mission.id)).toEqual(['focused-1']);
+    expect(page.segmentMissions.map((mission) => mission.id)).toEqual(['focused-1']);
+    expect(page.resolveSurface('scroll-feed')).toEqual({ kind: 'list' });
+  });
+
+  it('shows followed and dismissed notification targets and restores the original filters', () => {
+    const feed = createFeedStore();
+    const page = createFeedPageState(feed, makeController(), () => ({
+      state: 'loaded',
+      getTrackingForMission: (id) =>
+        id === 'followed' ? { currentStatus: 'selected', nextActionAt: null } : undefined,
+    }));
+    feed.setMissions([
+      makeMission({ id: 'followed', score: 35 }),
+      makeMission({ id: 'dismissed', score: 55 }),
+      makeMission({ id: 'other', title: 'Rust', scrapedAt: new Date() }),
+    ]);
+    page.handleHide('dismissed');
+    feed.search('Rust');
+    page.showAlertOnly = true;
+    page.lastVisitAt = new Date(Date.now() - 3_600_000);
+    page.waveActive = true;
+    page.applyFocusIntent({
+      focusMissionIds: ['followed', 'dismissed'],
+      source: 'notification',
+      triggeredAt: Date.now(),
+    });
+    expect(page.segment).toBe('toReview');
+    expect(page.segmentMissions.map(({ id }) => id)).toEqual(['dismissed', 'followed']);
+    expect(page.resolveSurface('scroll-feed')).toEqual({ kind: 'list' });
+
+    page.dismissFocus();
+    expect(page.segment).toBe('toReview');
+    expect(page.showHidden).toBe(false);
+    expect(page.searchQuery).toBe('Rust');
+    expect(page.showAlertOnly).toBe(true);
+    expect(page.waveActive).toBe(true);
+    expect(page.segmentMissions.map(({ id }) => id)).toEqual(['other']);
+    page.dispose();
   });
 
   it('filters the feed to unseen missions from the dashboard toggle', () => {

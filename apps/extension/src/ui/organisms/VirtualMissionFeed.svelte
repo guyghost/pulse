@@ -119,7 +119,7 @@
     }
     const row = root.querySelector<HTMLElement>('[data-active="true"]');
     if (focus) {
-      const target = listbox ?? root.querySelector<HTMLElement>('h2');
+      const target = listbox ?? root.querySelector<HTMLElement>('h2, h3');
       target?.focus({ preventScroll: Boolean(listbox) });
     }
     row?.scrollIntoView?.({ block: 'nearest' });

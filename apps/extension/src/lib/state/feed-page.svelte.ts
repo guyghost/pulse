@@ -636,20 +636,16 @@ export function createFeedPageState(
     return input.filter((mission) => !seenSet.has(mission.id));
   }
 
+  const focusMissions = $derived(
+    focusMode === 'focused' && focusIntent ? selectFocusMissions(allMissions, focusIntent) : []
+  );
+  const focusActive = $derived(focusMissions.length > 0);
+
   function resolveScopedList(input: Mission[]): Mission[] {
     // Focus lens (F1, F2): when focused, the feed shows ONLY the missions from
     // the consumed deep-link intent, regardless of seen/new/source filters.
-    if (focusMode === 'focused' && focusIntent) {
-      const focused = selectFocusMissions(allMissions, focusIntent);
-      if (focused.length > 0) {
-        if (sortBy === 'personalized') {
-          return sortByLocalFeedback(focused, feedback);
-        }
-        if (sortBy === 'score') {
-          return rankMissions(focused, new Date());
-        }
-        return sortMissions(focused, sortBy);
-      }
+    if (focusActive) {
+      return sortCurrentMissions(focusMissions);
     }
 
     const scopedMissions =
@@ -855,21 +851,20 @@ export function createFeedPageState(
 
   const displayMissions = $derived(resolveScopedList(sourceCountBaseMissions));
 
-  const alertMissions = $derived.by(() => {
+  const matchesAlert = $derived.by(() => {
     const { enabled, scoreThreshold, minDailyRate, requiredStacks } = alertPreferences;
     if (!enabled) {
-      return [];
+      return () => false;
     }
     const stacks = new Set(
       requiredStacks.map((stack) => stack.toLowerCase().trim()).filter(Boolean)
     );
-    return displayMissions.filter(
-      (mission) =>
-        getMissionScore(mission) >= scoreThreshold &&
-        (minDailyRate <= 0 || (mission.tjm ?? 0) >= minDailyRate) &&
-        (!stacks.size || mission.stack.some((stack) => stacks.has(stack.toLowerCase())))
-    );
+    return (mission: Mission) =>
+      getMissionScore(mission) >= scoreThreshold &&
+      (minDailyRate <= 0 || (mission.tjm ?? 0) >= minDailyRate) &&
+      (!stacks.size || mission.stack.some((stack) => stacks.has(stack.toLowerCase())));
   });
+  const alertMissions = $derived(displayMissions.filter(matchesAlert));
   const missionsBeforeWave = $derived(showAlertOnly ? alertMissions : displayMissions);
   const briefing = $derived(computeCatchUpBriefing(missionsBeforeWave, lastVisitAt, new Date()));
   const trackingLoaded = $derived(getTrackingStore()?.state === 'loaded');
@@ -877,7 +872,8 @@ export function createFeedPageState(
 
   // Keep the original mission objects for the list and adapt only the triage fields.
   const scopedMissions = $derived.by(() => {
-    const waveIds = waveActive ? new Set(briefing?.waveMissionIds ?? []) : null;
+    const waveIds =
+      waveActive && briefing?.waveMissionIds.length ? new Set(briefing.waveMissionIds) : null;
     const scope = waveIds
       ? missionsBeforeWave.filter(({ id }) => waveIds.has(id))
       : missionsBeforeWave;
@@ -894,16 +890,40 @@ export function createFeedPageState(
     });
   });
   const counts = $derived(countSegments(scopedMissions, { showHidden }));
-  const segmentMissions = $derived(
-    trackingLoaded && !coldLoading
-      ? filterSegment(scopedMissions, segment, { showHidden }).map(({ mission }) => mission)
-      : []
-  );
+  const segmentMissions = $derived.by(() => {
+    // F1: the sorted notification targets bypass alerts, the wave and triage.
+    if (focusActive) {
+      return displayMissions;
+    }
+    if (!trackingLoaded || coldLoading) {
+      return [];
+    }
+    return filterSegment(scopedMissions, segment, { showHidden }).map(({ mission }) => mission);
+  });
+
+  const storyCounts = $derived.by(() => {
+    const scope = trackingLoaded ? segmentMissions : displayMissions;
+    let newCount = 0;
+    let highScoreCount = 0;
+    for (const mission of scope) {
+      if (!seenSet.has(mission.id)) {
+        newCount++;
+      }
+      if (matchesAlert(mission)) {
+        highScoreCount++;
+      }
+    }
+    return { newCount, highScoreCount, visibleCount: scope.length };
+  });
 
   function resolveSurface(action: FeedStoryActionId) {
+    if (focusActive) {
+      return { kind: 'list' } as const;
+    }
     return resolvePanelSurface({
       loading: coldLoading,
       trackingLoaded,
+      // An empty review segment can still have cached missions in « Toutes ».
       blockingStory:
         visibleCount === 0 &&
         (action === 'retry-scan' ||
@@ -952,10 +972,6 @@ export function createFeedPageState(
     isArrivalStackRenderable({ ...arrivalQueueState, presentation: feedPresentation })
   );
 
-  // Focus-lens derived views for the banner UI.
-  const focusMissions = $derived(
-    focusMode === 'focused' && focusIntent ? selectFocusMissions(allMissions, focusIntent) : []
-  );
   const focusSinceLabel = $derived(
     focusIntent ? formatFocusSince(focusIntent.triggeredAt, Date.now()) : ''
   );
@@ -1642,6 +1658,13 @@ export function createFeedPageState(
       }
     });
 
+    // A notification temporarily replaces the scope. Preserve its previous filters.
+    $effect(() => {
+      if (waveActive && !focusActive && !briefing?.waveMissionIds.length) {
+        waveActive = false;
+      }
+    });
+
     // Load seen IDs
     $effect(() => {
       getSeenIds()
@@ -1958,6 +1981,9 @@ export function createFeedPageState(
     get segmentMissions() {
       return segmentMissions;
     },
+    get storyCounts() {
+      return storyCounts;
+    },
     get toReviewCount() {
       return !trackingLoaded || coldLoading ? null : counts.toReview;
     },
@@ -2201,6 +2227,9 @@ export function createFeedPageState(
     // Focus lens (notification deep-link)
     get focusMode() {
       return focusMode;
+    },
+    get focusActive() {
+      return focusActive;
     },
     get focusMissions() {
       return focusMissions;
