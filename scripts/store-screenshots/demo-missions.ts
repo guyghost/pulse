@@ -3,18 +3,16 @@
  *
  * Missions come from the extension's existing parser-regression fixtures
  * (tests/fixtures/regression, the basic fixture of each platform), parsed by the same pure parsers the
- * product uses. One mission per default platform so the un-scrolled feed can
- * show Free-Work, LeHibou, Hiway and Cherry Pick together. Nothing here is a
- * live offer, and no score or count is invented — scores are left null so the
- * extension's own rescore can fill them.
+ * product uses. The nine demo listings reuse these records with distinct
+ * identities, dates, roles and rates. Only the extension assigns grades.
  *
  * Fixture client labels are rewritten here, after parsing, so the captures
  * never show company-shaped names or contact details. The shared fixtures and
  * the extension stay untouched.
  */
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
-import { JSDOM } from 'jsdom';
 
 import { parseCherryPickMissions } from '../../apps/extension/src/lib/core/connectors/cherrypick-parser';
 import { parseFreeWorkAPI } from '../../apps/extension/src/lib/core/connectors/freework-parser';
@@ -23,6 +21,12 @@ import { parseLeHibouHTML } from '../../apps/extension/src/lib/core/connectors/l
 import type { Mission } from '../../apps/extension/src/lib/core/types/mission';
 import type { UserProfile } from '../../apps/extension/src/lib/core/types/profile';
 
+// The parser fixtures only need these two browser globals from jsdom.
+const {
+  JSDOM,
+}: {
+  JSDOM: new (html: string) => { window: Pick<typeof globalThis, 'DOMParser' | 'Node'> };
+} = createRequire(import.meta.url)('jsdom');
 const dom = new JSDOM('<!doctype html><html><body></body></html>');
 globalThis.DOMParser = dom.window.DOMParser;
 globalThis.Node = dom.window.Node;
@@ -162,55 +166,124 @@ export function loadDemoCatalogue(): DemoCatalogue {
     JSON.parse(readText('cherry-pick/basic.json')),
     new Date('2026-03-15T12:00:00Z')
   );
-  // The first Cherry Pick row is the same Dev React / Acme offer as the Hiway
-  // basic fixture, and the product dedup keeps only one of them. The second
-  // basic-fixture row stays distinct, so all four platforms remain in the feed.
-  const cherryPick =
-    cherryPickMissions.find((mission) => mission.title === 'Lead Java Spring') ??
-    firstMission(cherryPickMissions, 'cherry-pick');
-
+  const cherryPick = firstMission(cherryPickMissions, 'cherry-pick');
   const audit: FieldAudit[] = [];
-  const missions = [freeWork, lehibou, hiway, cherryPick].map((mission) =>
-    sanitizeMission(mission, audit)
+  const templates = new Map(
+    [freeWork, lehibou, hiway, cherryPick].map(
+      (mission) => [mission.source, sanitizeMission(mission, audit)] as const
+    )
   );
-  const sources = new Set(missions.map((mission) => mission.source));
-  for (const platform of DEMO_PLATFORMS) {
-    if (!sources.has(platform)) {
-      throw new Error(`Demo catalogue is missing ${platform}.`);
-    }
+
+  // The three freshest listings are unseen and eligible for the digest.
+  const now = Date.now();
+  function listing(
+    source: Mission['source'],
+    hoursAgo: number,
+    title: string,
+    stack: string[],
+    tjm: number,
+    location: string,
+    remote: Mission['remote']
+  ): Mission {
+    const base = templates.get(source);
+    if (!base) throw new Error(`Missing template for ${source}`);
+    const id = `demo-${source}-${hoursAgo}`;
+    const publishedAt = new Date(now - hoursAgo * 3_600_000).toISOString();
+    return {
+      ...base,
+      id,
+      externalId: id,
+      url: `https://example.invalid/mission/${id}`,
+      title,
+      client: base.client ?? 'Client confidentiel',
+      description: `${title} — ${stack.join(', ')}.`,
+      stack,
+      location,
+      remote,
+      tjm,
+      tjmMin: tjm,
+      tjmMax: tjm,
+      startDate: null,
+      publishedAt,
+      scrapedAt: new Date(publishedAt),
+    };
   }
-
-  const keywords: string[] = [];
-  const seenKeywords = new Set<string>();
-  for (const mission of missions) {
-    for (const skill of mission.stack) {
-      const key = skill.toLowerCase();
-      if (seenKeywords.has(key)) {
-        continue;
-      }
-      seenKeywords.add(key);
-      keywords.push(skill);
-    }
-  }
-
-  const fixtureRates = missions.flatMap((mission) =>
-    typeof mission.tjm === 'number' ? [mission.tjm] : []
-  );
-  const tjmMin = fixtureRates.length > 0 ? Math.min(...fixtureRates) : 0;
-  const location =
-    missions.find((mission) => mission.location?.includes('Paris'))?.location ??
-    missions.find((mission) => mission.location)?.location ??
-    '';
-
+  const missions = [
+    listing(
+      'hiway',
+      1,
+      'Dev React Senior',
+      ['React', 'TypeScript', 'Node.js'],
+      600,
+      'Paris',
+      'hybrid'
+    ),
+    listing('lehibou', 4, 'Expert Splunk', ['Splunk', 'Qualys'], 550, 'Paris', null),
+    listing(
+      'free-work',
+      16,
+      'Lead Svelte / TypeScript',
+      ['Svelte', 'TypeScript'],
+      620,
+      'Lyon',
+      'full'
+    ),
+    listing(
+      'cherry-pick',
+      28,
+      'Architecte Frontend',
+      ['React', 'GraphQL', 'Apollo'],
+      650,
+      'Lyon',
+      'hybrid'
+    ),
+    listing(
+      'hiway',
+      42,
+      'Fullstack Node / React',
+      ['Node.js', 'React', 'Redis'],
+      580,
+      'Bordeaux',
+      'full'
+    ),
+    listing(
+      'lehibou',
+      47,
+      'Développeur Vue.js',
+      ['Vue.js', 'TypeScript', 'Vite'],
+      520,
+      'Lille',
+      'hybrid'
+    ),
+    listing(
+      'free-work',
+      54,
+      'Développeur Angular',
+      ['Angular', 'TypeScript'],
+      480,
+      'Nantes',
+      'onsite'
+    ),
+    listing(
+      'cherry-pick',
+      60,
+      'Développeur PHP',
+      ['PHP', 'Symfony', 'React'],
+      510,
+      'Rennes',
+      'full'
+    ),
+    listing('free-work', 70, 'Tech Lead Java / Kotlin', ['Java', 'Kotlin'], 640, 'Paris', 'hybrid'),
+  ];
   const profile: UserProfile = {
     firstName: 'Alex',
-    keywords: keywords.slice(0, 40),
-    tjmMin,
+    keywords: ['React', 'TypeScript', 'Node.js', 'Splunk', 'Qualys', 'Svelte'],
+    tjmMin: 500,
     tjmMax: null,
-    location,
-    remote: missions.some((mission) => mission.remote === 'hybrid') ? 'hybrid' : 'any',
-    seniority: missions.some((mission) => mission.seniority === 'senior') ? 'senior' : 'confirmed',
-    jobTitle: missions.find((mission) => mission.title)?.title ?? '',
+    location: 'Paris',
+    remote: 'hybrid',
+    seniority: 'senior',
+    jobTitle: 'Développeur React Senior',
     experiences: [],
     availability: null,
   };
@@ -219,7 +292,7 @@ export function loadDemoCatalogue(): DemoCatalogue {
 }
 
 /** IndexedDB stores dates as strings. The extension deserializes them on read. */
-export function serializeMissions(missions: readonly Mission[]): unknown[] {
+export function serializeMissions(missions: readonly Mission[]) {
   return missions.map((mission) => ({
     ...mission,
     scrapedAt:

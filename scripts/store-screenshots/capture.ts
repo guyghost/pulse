@@ -1,27 +1,13 @@
-/**
- * Raw Chrome Web Store captures of the unpacked MissionPulse side panel.
- *
- * The extension sources, manifest and build config are not modified. Demo
- * missions are the existing parser-regression fixtures, written into a fresh
- * Chrome profile at runtime. Client labels are sanitized in this script only.
- * The captures show the shipped panel with no overlay.
- *
- * Usage (repo root): pnpm store-screenshots
- * Skip the rebuild when dist is already the committed 0.2.5 package:
- *   STORE_SCREENSHOTS_SKIP_BUILD=1 pnpm store-screenshots
- * Direction A panels at 2× (840×1322), same screens and demo data:
- *   STORE_SCREENSHOTS_DEVICE_SCALE=2 STORE_SCREENSHOTS_PANELS_ONLY=1 \
- *   STORE_SCREENSHOTS_OUTPUT=docs/store-screenshots/0.2.5-dirA \
- *   STORE_SCREENSHOTS_SCREENS=01b-feed-scrolled,02-mission-detail,03-filters-settings,04-alerts,05b-local-privacy \
- *   pnpm store-screenshots
- */
+/** Capture the shipped MV3 panel in disposable Chrome profiles. See docs/store-screenshots/0.2.6. */
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
-import { chromium, type Page } from '@playwright/test';
+import { chromium, type Page, type Worker } from '@playwright/test';
 
+import type { MissionTracking } from '../../apps/extension/src/lib/core/types/tracking';
+import { loadDemoApplications, type DemoApplication } from './demo-applications';
 import { loadDemoCatalogue, serializeMissions } from './demo-missions';
 import { attachSidePanel, type PanelDriver } from './panel-driver';
 
@@ -30,15 +16,14 @@ const EXTENSION_ROOT = resolve(REPO_ROOT, 'apps/extension');
 const DIST_PATH = resolve(EXTENSION_ROOT, 'dist');
 const OUTPUT_DIR = process.env.STORE_SCREENSHOTS_OUTPUT
   ? resolve(REPO_ROOT, process.env.STORE_SCREENSHOTS_OUTPUT)
-  : resolve(REPO_ROOT, 'docs/store-screenshots/0.2.5');
-const PANEL_DIR = resolve(OUTPUT_DIR, 'panel');
-const EXPECTED_VERSION = '0.2.5';
-const WINDOW_WIDTH = 1280;
-const WINDOW_HEIGHT = 800;
+  : resolve(REPO_ROOT, 'docs/store-screenshots/0.2.6');
+
+const EXPECTED_VERSION = '0.2.6';
 const PANEL_TARGET_WIDTH = 420;
 const PANEL_CROP_HEIGHT = 661;
 const DEVICE_SCALE = Number(process.env.STORE_SCREENSHOTS_DEVICE_SCALE ?? '1');
-const PANELS_ONLY = process.env.STORE_SCREENSHOTS_PANELS_ONLY === '1';
+const PANEL_DIR = resolve(OUTPUT_DIR, `panel-${DEVICE_SCALE}x`);
+const PANELS_ONLY = DEVICE_SCALE === 2 || process.env.STORE_SCREENSHOTS_PANELS_ONLY === '1';
 const DEBUG_PORT = Number(process.env.STORE_SCREENSHOTS_DEBUG_PORT ?? '9333');
 
 const BLOCKED_HOSTS = [
@@ -60,7 +45,7 @@ const BLOCKED_HOSTS = [
 
 interface ScreenSpec {
   readonly id: string;
-  readonly file: string;
+
   readonly prepare: (panel: PanelDriver) => Promise<void>;
 }
 
@@ -104,23 +89,6 @@ function assertBuiltVersion(): string {
   return built.version;
 }
 
-function cropPngTop(path: string, width: number, height: number): void {
-  const result = spawnSync(
-    'python3',
-    [
-      '-c',
-      'import sys\nfrom PIL import Image\npath, width, height = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])\nimage = Image.open(path)\nimage.crop((0, 0, width, height)).save(path)\n',
-      path,
-      String(width),
-      String(height),
-    ],
-    { encoding: 'utf8' }
-  );
-  if (result.status !== 0) {
-    throw new Error(`Could not crop ${path}: ${result.stderr || result.stdout}`);
-  }
-}
-
 function pngSize(path: string): { width: number; height: number } {
   const bytes = readFileSync(path);
   const signature = bytes.subarray(0, 8).toString('hex');
@@ -136,100 +104,6 @@ function run(command: string, args: string[]): string {
     throw new Error(`${command} ${args.join(' ')} failed: ${result.stderr || result.stdout}`);
   }
   return result.stdout;
-}
-
-function chromeWindowIds(): string[] {
-  const ids = new Set<string>();
-  for (const className of ['chrome', 'chromium', 'google-chrome']) {
-    const output = spawnSync('xdotool', ['search', '--class', className], { encoding: 'utf8' });
-    if (output.status !== 0) {
-      continue;
-    }
-    for (const line of output.stdout.split('\n')) {
-      const id = line.trim();
-      if (id) {
-        ids.add(id);
-      }
-    }
-  }
-  return [...ids];
-}
-
-interface WindowGeometry {
-  readonly id: string;
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
-
-function windowGeometry(id: string): WindowGeometry {
-  const output = run('xwininfo', ['-id', id]);
-  const read = (label: string): number => {
-    const match = output.match(new RegExp(`${label}:\\s+(-?\\d+)`));
-    if (!match) {
-      throw new Error(`xwininfo did not report ${label} for ${id}.`);
-    }
-    return Number(match[1]);
-  };
-  return {
-    id,
-    x: read('Absolute upper-left X'),
-    y: read('Absolute upper-left Y'),
-    width: read('Width'),
-    height: read('Height'),
-  };
-}
-
-function focusWindow(id: string): void {
-  spawnSync('xdotool', ['windowactivate', '--sync', id]);
-  spawnSync('xdotool', ['windowmove', '--sync', id, '0', '0']);
-}
-
-function resizeWindow(id: string, width: number, height: number): WindowGeometry {
-  focusWindow(id);
-  let geometry = windowGeometry(id);
-  for (let attempt = 0; attempt < 6; attempt += 1) {
-    const nextWidth = width + (width - geometry.width);
-    const nextHeight = height + (height - geometry.height);
-    run('xdotool', [
-      'windowsize',
-      '--sync',
-      id,
-      String(Math.max(200, nextWidth)),
-      String(Math.max(200, nextHeight)),
-    ]);
-    geometry = windowGeometry(id);
-    if (geometry.width === width && geometry.height === height) {
-      return geometry;
-    }
-  }
-  throw new Error(
-    `Chrome window settled at ${geometry.width}x${geometry.height}, expected ${width}x${height}.`
-  );
-}
-
-function captureWindow(geometry: WindowGeometry, path: string): void {
-  run('ffmpeg', [
-    '-y',
-    '-loglevel',
-    'error',
-    '-f',
-    'x11grab',
-    '-video_size',
-    `${geometry.width}x${geometry.height}`,
-    '-i',
-    `${process.env.DISPLAY ?? ':1'}+${geometry.x},${geometry.y}`,
-    '-frames:v',
-    '1',
-    path,
-  ]);
-  const size = pngSize(path);
-  if (size.width !== WINDOW_WIDTH || size.height !== WINDOW_HEIGHT) {
-    throw new Error(
-      `${path} is ${size.width}x${size.height}, expected ${WINDOW_WIDTH}x${WINDOW_HEIGHT}.`
-    );
-  }
 }
 
 async function ensureNameHelper(page: Page): Promise<void> {
@@ -250,16 +124,13 @@ async function settle(panel: PanelDriver): Promise<void> {
   throw new Error(`Panel fonts did not finish loading (status ${status}).`);
 }
 
-async function seedExtension(page: Page, missions: unknown[], profile: unknown): Promise<void> {
+async function seedExtension(
+  page: Page,
+  missions: { source: string }[],
+  profile: unknown
+): Promise<void> {
   await ensureNameHelper(page);
-  await page.waitForFunction(
-    () =>
-      Boolean(
-        document.querySelector('[aria-label="Navigation principale"]') ||
-        document.body.textContent?.includes('Commencer')
-      ),
-    { timeout: 30_000 }
-  );
+  await page.waitForLoadState('load');
 
   await page.evaluate(async () => {
     await chrome.runtime.sendMessage({ type: 'GET_FEED_MISSIONS' });
@@ -309,7 +180,7 @@ async function seedExtension(page: Page, missions: unknown[], profile: unknown):
   // Hosts are blocked for this capture, and a failed scan replaces the fixture
   // feed with an empty error state. Record one successful local sync per
   // seeded platform so the panel keeps the stored missions.
-  await page.evaluate(async () => {
+  await page.evaluate(async (records) => {
     const open = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('missionpulse');
       request.onerror = () => reject(request.error ?? new Error('IndexedDB open failed'));
@@ -325,7 +196,7 @@ async function seedExtension(page: Page, missions: unknown[], profile: unknown):
       connectorId,
       connectorName,
       lastState: 'done',
-      missionsCount: 1,
+      missionsCount: records.filter((record) => record.source === connectorId).length,
       error: null,
       lastSyncAt: now,
       lastSuccessAt: now,
@@ -340,7 +211,7 @@ async function seedExtension(page: Page, missions: unknown[], profile: unknown):
       tx.onerror = () => reject(tx.error ?? new Error('connector status seed failed'));
     });
     open.close();
-  });
+  }, missions);
 
   const settingsResult = await page.evaluate(async () => {
     const read = (await chrome.runtime.sendMessage({ type: 'GET_SETTINGS_RELEASE' })) as {
@@ -417,57 +288,119 @@ async function seedExtension(page: Page, missions: unknown[], profile: unknown):
   });
 
   await page.waitForFunction(
-    async () => {
+    async (count) => {
       const response = (await chrome.runtime.sendMessage({ type: 'GET_FEED_MISSIONS' })) as {
         payload?: Array<{ score?: number | null }>;
       };
       return (
         Array.isArray(response.payload) &&
-        response.payload.some((mission) => typeof mission.score === 'number')
+        response.payload.length === count &&
+        response.payload.every((mission) => typeof mission.score === 'number')
       );
     },
-    { timeout: 20_000 }
+    missions.length,
+    { timeout: 15_000, polling: 250 }
   );
 
   const stored = await page.evaluate(async () => {
     const response = (await chrome.runtime.sendMessage({ type: 'GET_FEED_MISSIONS' })) as {
-      payload?: Array<{ source?: string; title?: string; score?: number | null }>;
+      payload?: Array<{
+        source?: string;
+        title?: string;
+        scoreBreakdown?: { grade: string } | null;
+      }>;
     };
     const missions = Array.isArray(response.payload) ? response.payload : [];
     return missions.map(
-      (mission) => `${mission.source}:${mission.score ?? 'none'}:${mission.title ?? ''}`
+      (mission) =>
+        `${mission.source}:${mission.scoreBreakdown?.grade ?? 'none'}:${mission.title ?? ''}`
     );
   });
   console.log(`Feed after seed: ${stored.join(' | ') || 'empty'}`);
-
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await ensureNameHelper(page);
-  await page.waitForFunction(
-    () => {
-      const text = document.body?.innerText ?? '';
-      return (
-        text.includes('Développeur React Senior') ||
-        text.includes('Expert Splunk') ||
-        text.includes('Tous les connecteurs ont échoué')
-      );
-    },
-    { timeout: 20_000 }
-  );
-  const visible = await page.evaluate(() =>
-    (document.body?.innerText ?? '').replace(/\s+/g, ' ').slice(0, 500)
-  );
-  console.log(`Seed page after reload: ${visible}`);
-  if (
-    !visible.includes('Développeur React Senior') &&
-    !visible.includes('Expert Splunk') &&
-    !visible.includes('Lead Java')
-  ) {
-    throw new Error('Fixture missions are not visible after reload.');
-  }
 }
 
-async function openDockedPanel(extensionId: string, seedPage: Page): Promise<PanelDriver> {
+async function seedApplications(page: Page, applications: DemoApplication[]): Promise<void> {
+  for (const application of applications) {
+    const missionId = application.mission.id;
+    for (const step of application.path) {
+      const response = await page.evaluate(
+        async (input: { missionId: string; status: string; note?: string }) =>
+          (await chrome.runtime.sendMessage({
+            type: 'UPDATE_TRACKING',
+            payload: {
+              missionId: input.missionId,
+              status: input.status,
+              ...(input.note ? { note: input.note } : {}),
+            },
+          })) as { type?: string; payload?: unknown },
+        { missionId, status: step.status, note: step.note }
+      );
+      if (response.type !== 'TRACKING_UPDATED') {
+        throw new Error(
+          `Transition ${missionId} -> ${step.status} failed: ${JSON.stringify(response)}`
+        );
+      }
+    }
+    if (application.followUpInDays !== null) {
+      const when = new Date();
+      when.setDate(when.getDate() + application.followUpInDays);
+      when.setHours(10, 0, 0, 0);
+      const response = await page.evaluate(
+        async (input: { missionId: string; nextActionAt: string }) =>
+          (await chrome.runtime.sendMessage({
+            type: 'UPDATE_TRACKING_DETAILS',
+            payload: { missionId: input.missionId, nextActionAt: input.nextActionAt },
+          })) as { type?: string },
+        { missionId, nextActionAt: when.toISOString() }
+      );
+      if (response.type !== 'TRACKING_UPDATED') {
+        throw new Error(`Follow-up ${missionId} failed: ${JSON.stringify(response)}`);
+      }
+    }
+  }
+
+  // Replay the real transitions on the demo timeline so a due follow-up
+  // never predates the application that triggered it.
+  await page.evaluate(
+    async (starts) => {
+      const { payload } = (await chrome.runtime.sendMessage({ type: 'GET_TRACKINGS' })) as {
+        payload: MissionTracking[];
+      };
+      for (const record of payload) {
+        const missionId = record.missionId;
+        const history = record.history.map((entry, i) => ({
+          ...entry,
+          timestamp: starts[missionId] + [0, 20, 105, 1440, 2820][i] * 60000,
+        }));
+        const restored = await chrome.runtime.sendMessage({
+          type: 'RESTORE_TRACKING',
+          payload: { missionId, tracking: { ...record, history } },
+        });
+        if (restored.type !== 'TRACKING_RESTORED') throw new Error('Failed to date ' + missionId);
+      }
+    },
+    Object.fromEntries(applications.map(({ mission }) => [mission.id, mission.scrapedAt.getTime()]))
+  );
+}
+
+// Only skip the feed row dwell observer in this disposable capture session.
+// Selection, sorting, badges and the notification history all run in production code.
+const PRESERVE_NEW = `{
+  const observe = IntersectionObserver.prototype.observe;
+  IntersectionObserver.prototype.observe = function (element) {
+    if (this.thresholds.length === 1 && this.thresholds[0] === 0.5 &&
+        element.matches('button[role="option"]') && element.querySelector('[data-testid="mission-title"]')) return;
+    return observe.call(this, element);
+  };
+}`;
+
+async function openDockedPanel(
+  extensionId: string,
+  seedPage: Page,
+  initialSeenIds?: string[]
+): Promise<PanelDriver> {
   const windowId = await seedPage.evaluate(async () => (await chrome.windows.getCurrent()).id);
+  if (windowId === undefined) throw new Error('No Chrome window for the side panel.');
   await seedPage.evaluate((id) => {
     const button = document.createElement('button');
     button.id = 'store-open-side-panel';
@@ -488,7 +421,7 @@ async function openDockedPanel(extensionId: string, seedPage: Page): Promise<Pan
     });
     document.body.appendChild(button);
   }, windowId);
-  await seedPage.locator('#store-open-side-panel').click();
+  await seedPage.locator('#store-open-side-panel').click({ force: true });
   await seedPage.waitForFunction(
     () => {
       const button = document.querySelector('#store-open-side-panel');
@@ -497,7 +430,8 @@ async function openDockedPanel(extensionId: string, seedPage: Page): Promise<Pan
         (button.dataset.opened === 'true' || Boolean(button.dataset.error))
       );
     },
-    { timeout: 10_000 }
+    undefined,
+    { timeout: 10_000, polling: 100 }
   );
   const openError = await seedPage.locator('#store-open-side-panel').getAttribute('data-error');
   if (openError) {
@@ -505,213 +439,131 @@ async function openDockedPanel(extensionId: string, seedPage: Page): Promise<Pan
   }
 
   const panel = await attachSidePanel(DEBUG_PORT, extensionId);
+  await panel.send('Page.addScriptToEvaluateOnNewDocument', { source: PRESERVE_NEW });
+  const panelUrl = await panel.evaluate<string>(`() => location.href`);
+  // Tear down the initial unpatched document and wait for about:blank to finish
+  // loading before restoring seenMissionIds, so no dwell timer or unload flush
+  // from the first load can overwrite the seeded state.
+  await panel.send('Page.stopLoading');
+  await panel.send('Page.navigate', { url: 'about:blank' });
+  const deadline = Date.now() + 5_000;
+  while (Date.now() < deadline) {
+    try {
+      const unloaded = await panel.evaluate<boolean>(
+        `() => location.href === 'about:blank' && document.readyState === 'complete'`
+      );
+      if (unloaded) break;
+    } catch {
+      // Execution context is destroyed while navigating to about:blank; retry.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  if (initialSeenIds) {
+    await seedPage.evaluate(async (ids) => {
+      await chrome.runtime.sendMessage({ type: 'SAVE_SEEN_MISSIONS', payload: ids });
+    }, initialSeenIds);
+  }
+  await panel.send('Page.navigate', { url: panelUrl });
   await seedPage.close();
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  await panel.waitForText('Navigation principale');
   return panel;
 }
 
-async function dragDivider(fromX: number, toX: number, y: number): Promise<void> {
-  run('xdotool', ['mousemove', '--sync', String(fromX), String(y)]);
-  await new Promise((resolve) => setTimeout(resolve, 80));
-  run('xdotool', ['mousedown', '1']);
-  await new Promise((resolve) => setTimeout(resolve, 80));
-  for (let step = 1; step <= 8; step += 1) {
-    const x = Math.round(fromX + ((toX - fromX) * step) / 8);
-    run('xdotool', ['mousemove', '--sync', String(x), String(y)]);
-  }
-  run('xdotool', ['mouseup', '1']);
-  run('xdotool', ['mousemove', '--sync', '1910', '1190']);
-  await new Promise((resolve) => setTimeout(resolve, 200));
-}
-
-async function resizeSidePanel(panel: PanelDriver, windowId: string): Promise<number> {
-  let current = await panel.innerWidth();
-  const geometry = windowGeometry(windowId);
-  const y = geometry.y + 160 * DEVICE_SCALE;
-  const estimated = geometry.x + geometry.width - current * DEVICE_SCALE;
-  for (const offset of [0, -6, 6, -14, 14, -24, 24]) {
-    if (Math.abs(current - PANEL_TARGET_WIDTH) <= 12) {
-      break;
-    }
-    const before = current;
-    const dividerX = Math.round(estimated + offset);
-    const destinationX = dividerX + (current - PANEL_TARGET_WIDTH) * DEVICE_SCALE;
-    await dragDivider(dividerX, destinationX, y);
-    current = await panel.innerWidth();
-    if (current !== before) {
-      console.log(`Side panel divider hit at x=${dividerX}, width ${before} -> ${current}.`);
-      break;
-    }
-  }
-  return current;
-}
-
-async function dismissOverlays(panel: PanelDriver): Promise<void> {
-  const hasClose = await panel.evaluate<boolean>(
-    `async () => Boolean(document.querySelector('[aria-label="Fermer l\\'investigation"]'))`
-  );
-  if (hasClose) {
-    await panel.clickNamed("Fermer l'investigation");
-    await panel.waitUntilGone('[aria-label="Fermer l\'investigation"]');
-  }
-  const hasTour = await panel.evaluate<boolean>(
-    `async () => [...document.querySelectorAll('button')].some((button) => button.textContent?.includes('Passer'))`
-  );
-  if (hasTour) {
-    await panel.clickNamed('Passer');
-  }
-}
-
 async function prepareFeed(panel: PanelDriver): Promise<void> {
-  await dismissOverlays(panel);
+  // Chrome's standard font preference keeps the native search placeholder
+  // fully readable with both filters at 420 CSS pixels.
+  await panel.send('Page.setFontSizes', { fontSizes: { standard: 13 } });
   await panel.clickNamed('Missions');
-  await panel.waitForText('free-work');
-  await dismissOverlays(panel);
-  await panel.resetScroll();
-  for (const source of ['free-work', 'lehibou', 'hiway', 'cherry-pick']) {
-    await panel.waitForText(source);
-    const inView = await panel.textInView(source);
-    console.log(`Feed source ${source} in view: ${inView}`);
+  await panel.waitForText('À examiner · 9');
+  await panel.clickSelector('#feed-tab-toReview');
+  if ((await panel.attribute('[role="option"]', 'aria-selected')) === 'true') {
+    await panel.send('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: 'Escape',
+      code: 'Escape',
+      windowsVirtualKeyCode: 27,
+    });
+    await panel.send('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key: 'Escape',
+      code: 'Escape',
+      windowsVirtualKeyCode: 27,
+    });
   }
-}
-
-async function prepareFeedScrolled(panel: PanelDriver): Promise<void> {
-  await prepareFeed(panel);
-  const platforms = await panel.scrollFeedToPlatforms(3);
-  console.log(`Scrolled feed platforms: ${platforms.join(', ')}`);
+  if (!(await panel.attribute('#feed-filter-count', 'id'))) {
+    await panel.clickNamed('Afficher les filtres');
+    await panel.waitForText('Terminer');
+    await panel.evaluate(`async () => {
+      for (const [label, value] of [['Note minimale', 'weak'], ['TJM minimum', '400']]) {
+        const input = document.querySelector('select[aria-label="' + label + '"]');
+        input.value = value;
+        input.dispatchEvent(new Event('change', {bubbles:true}));
+        await Promise.resolve();
+      }
+    }`);
+    await panel.clickNamed('Terminer');
+    await panel.waitUntilGone('#filter-panel');
+  }
+  await panel.resetScroll();
+  await panel.evaluate(`() => document.activeElement?.blur()`);
+  await settle(panel);
 }
 
 async function prepareDetail(panel: PanelDriver): Promise<void> {
   await prepareFeed(panel);
-  await panel.clickNamed('Afficher les détails');
-  await panel.waitForText('Analyser');
-  await panel.clickNamed('Analyser');
-  await panel.waitForText('Investigation');
-  await panel.resetScroll();
-  await panel.requireTextInView('Investigation');
+  await panel.clickNamed('Dev React Senior');
+  await panel.waitForText('Pourquoi A ?');
+  await panel.requireTextInView('Ouvrir sur Hiway');
+}
+
+async function prepareAll(panel: PanelDriver): Promise<void> {
+  await prepareFeed(panel);
+  await panel.clickSelector('#feed-tab-all');
+}
+
+async function alignText(panel: PanelDriver, text: string, inset = 0): Promise<void> {
+  await panel.evaluate(
+    `({text,inset})=>{
+    const el = Array.from(document.querySelectorAll('p, h3, span')).find(e=>e.textContent.trim().startsWith(text) && e.getBoundingClientRect().height>0);
+    for(let sc=el.parentElement;sc;sc=sc.parentElement){
+      if(/auto|scroll/.test(getComputedStyle(sc).overflowY)&&sc.scrollHeight>sc.clientHeight){
+        sc.scrollTop+=el.getBoundingClientRect().top-sc.getBoundingClientRect().top-inset;
+        return;
+      }
+    }
+    throw new Error('No scroller for '+text);
+  }`,
+    { text, inset }
+  );
 }
 
 async function prepareFilters(panel: PanelDriver): Promise<void> {
-  await dismissOverlays(panel);
   await panel.clickNamed('Profil');
   await panel.waitForText('Bonjour Alex');
   await panel.resetScroll();
   await panel.waitForText('Remote');
+  await panel.clickSelector('[data-testid="page-profile"] details summary');
+  await alignText(panel, 'Profil prêt', 10);
   await panel.requireTextInView('Remote');
   await panel.requireTextInView('TJM');
 }
 
-const SHIPPED_SOURCE_NAMES = ['Free-Work', 'LeHibou', 'Hiway', 'Cherry Pick'] as const;
-
-async function alignContainingText(panel: PanelDriver, text: string): Promise<void> {
-  const aligned = await panel.evaluate<boolean>(
-    `(needle) => {
-      const nodes = [...document.querySelectorAll('p, h2, h3, span')];
-      const element = nodes.find((node) => {
-        if (node.childElementCount > 2) {
-          return false;
-        }
-        return (node.textContent ?? '').trim().includes(needle);
-      });
-      if (!element) {
-        return false;
-      }
-      let scroller = element.parentElement;
-      while (scroller) {
-        const style = getComputedStyle(scroller);
-        if (/(auto|scroll)/.test(style.overflowY) && scroller.scrollHeight > scroller.clientHeight) {
-          const top =
-            element.getBoundingClientRect().top -
-            scroller.getBoundingClientRect().top +
-            scroller.scrollTop;
-          scroller.scrollTop = top;
-          return true;
-        }
-        scroller = scroller.parentElement;
-      }
-      return false;
-    }`,
-    text
-  );
-  if (!aligned) {
-    throw new Error(`Could not align "${text}" to the top of its scroll container.`);
-  }
-}
-
-async function prepareSources(panel: PanelDriver): Promise<void> {
-  await dismissOverlays(panel);
-  await panel.clickNamed('Réglages');
-  await panel.waitForText('Sources incluses dans cette version');
-  const expanded = await panel.attribute('#settings-trigger-sources', 'aria-expanded');
-  if (expanded !== 'true') {
-    await panel.clickSelector('#settings-trigger-sources');
-    await panel.waitForText('Sources incluses dans cette version');
-  }
-  for (const name of SHIPPED_SOURCE_NAMES) {
-    await panel.waitForText(name);
-  }
-  const started = Date.now();
-  while (Date.now() - started < 12_000) {
-    const checking = await panel.evaluate<boolean>(
-      `() => (document.querySelector('#settings-panel-sources')?.textContent ?? '').includes('Vérification en cours')`
-    );
-    if (!checking) {
-      break;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 300));
-  }
-  await alignContainingText(panel, 'Sources incluses dans cette version');
-  let missing: string[] = [];
-  for (const name of SHIPPED_SOURCE_NAMES) {
-    const inView = await panel.textInView(name);
-    console.log(`Settings source ${name} in view: ${inView}`);
-    if (!inView) {
-      missing.push(name);
-    }
-  }
-  if (missing.length > 0) {
-    await alignContainingText(panel, 'Free-Work');
-    missing = [];
-    for (const name of SHIPPED_SOURCE_NAMES) {
-      const inView = await panel.textInView(name);
-      console.log(`Settings source ${name} in view after list align: ${inView}`);
-      if (!inView) {
-        missing.push(name);
-      }
-    }
-  }
-  if (missing.length > 0) {
-    throw new Error(`Enabled sources are not fully visible: ${missing.join(', ')}`);
-  }
-}
-
 async function prepareAlerts(panel: PanelDriver): Promise<void> {
-  await dismissOverlays(panel);
   await panel.clickNamed('Réglages');
   await panel.waitForText('Alertes prioritaires');
   await panel.clickSelector('#settings-trigger-alerts');
   await panel.waitForText('Alerte prioritaire');
-  await panel.alignToScrollTop('#settings-panel-alerts');
+  await settle(panel);
+  await panel.alignToScrollTop('#settings-panel-alerts', -12);
+  await settle(panel);
   await panel.requireTextInView('Alerte prioritaire');
   await panel.requireTextInView('Stacks requises');
   await panel.requireTextInView('TJM min');
 }
 
-async function preparePrivacy(panel: PanelDriver): Promise<void> {
-  await dismissOverlays(panel);
-  await panel.clickNamed('Réglages');
-  await panel.waitForText('Intelligence artificielle');
-  const expanded = await panel.attribute('#settings-trigger-account', 'aria-expanded');
-  if (expanded !== 'true') {
-    await panel.clickSelector('#settings-trigger-account');
-  }
-  await panel.waitForText('Dans votre navigateur');
-  await panel.alignToScrollTop('#settings-panel-account h3');
-  await panel.requireTextInView('Dans votre navigateur');
-  await panel.requireTextInView('Gemini Nano');
-}
-
 async function prepareLocalData(panel: PanelDriver): Promise<void> {
-  await dismissOverlays(panel);
   await panel.clickNamed('Réglages');
   await panel.waitForText('Exports et sécurité');
   const expanded = await panel.attribute('#settings-trigger-data', 'aria-expanded');
@@ -719,115 +571,189 @@ async function prepareLocalData(panel: PanelDriver): Promise<void> {
     await panel.clickSelector('#settings-trigger-data');
   }
   await panel.waitForText('Une archive locale');
-  const framed = await panel.evaluate<{ ok: boolean; reason: string }>(`() => {
-    const textElement = (needle) => {
-      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      let node = walker.nextNode();
-      while (node) {
-        const value = node.textContent ?? '';
-        if (value.includes(needle) && node.parentElement && node.parentElement.childElementCount <= 4) {
-          return node.parentElement;
-        }
-        node = walker.nextNode();
-      }
-      return null;
-    };
-    const exportHeading = textElement('Préparer une shortlist');
-    const archiveLine = textElement('Une archive locale');
-    const backupButton = textElement('Créer une sauvegarde');
-    if (!exportHeading || !archiveLine || !backupButton) {
-      return { ok: false, reason: 'missing local-data copy' };
-    }
-    let scroller = exportHeading.parentElement;
-    while (scroller) {
-      const style = getComputedStyle(scroller);
-      if (/(auto|scroll)/.test(style.overflowY) && scroller.scrollHeight > scroller.clientHeight + 8) {
-        break;
-      }
-      scroller = scroller.parentElement;
-    }
-    if (!scroller) {
-      return { ok: false, reason: 'no scroller' };
-    }
-    const intersects = (element) => {
-      const rect = element.getBoundingClientRect();
-      const box = scroller.getBoundingClientRect();
-      const top = Math.max(rect.top, box.top);
-      const bottom = Math.min(rect.bottom, box.bottom, window.innerHeight);
-      return rect.height > 0 && bottom - top >= Math.min(rect.height - 1, 12) && rect.top < box.bottom - 2;
-    };
-    const forbidden = () => {
-      for (const needle of ['Indisponible', 'Gemini Nano']) {
-        const element = textElement(needle);
-        if (element && intersects(element)) {
-          return needle;
-        }
-      }
-      return '';
-    };
-    const exportTop =
-      exportHeading.getBoundingClientRect().top -
-      scroller.getBoundingClientRect().top +
-      scroller.scrollTop;
-    scroller.scrollTop = exportTop;
-    const start = scroller.scrollTop;
-    for (let delta = 0; delta <= 480; delta += 4) {
-      scroller.scrollTop = start + delta;
-      const bad = forbidden();
-      if (bad) {
-        scroller.scrollTop = start + Math.max(0, delta - 4);
-        break;
-      }
-      if (intersects(archiveLine) && intersects(backupButton) && intersects(exportHeading)) {
-        return { ok: true, reason: 'export and local archive' };
-      }
-    }
-    const bad = forbidden();
-    if (!bad && intersects(archiveLine) && intersects(backupButton)) {
-      const formats = textElement('Formats secondaires');
-      if (formats) {
-        const saved = scroller.scrollTop;
-        const formatsTop =
-          formats.getBoundingClientRect().top -
-          scroller.getBoundingClientRect().top +
-          scroller.scrollTop;
-        scroller.scrollTop = formatsTop;
-        if (intersects(archiveLine) && intersects(backupButton) && !forbidden()) {
-          return { ok: true, reason: 'export formats and local archive' };
-        }
-        scroller.scrollTop = saved;
-      }
-      return { ok: true, reason: 'local archive above the AI status' };
-    }
-    return {
-      ok: false,
-      reason: bad
-        ? 'AI status entered before the archive was visible'
-        : 'local archive is below this viewport',
-    };
-  }`);
-  console.log(`Local-data frame: ${framed.reason}`);
-  if (!framed.ok) {
-    throw new Error(`Could not frame local data without the AI status. ${framed.reason}`);
-  }
-  await panel.requireTextInView('archive locale');
+  await settle(panel);
+
+  await alignText(panel, 'Formats secondaires', 16);
   await panel.requireTextInView('Créer une sauvegarde');
-  for (const forbidden of ['Indisponible', 'Gemini Nano']) {
-    if (await panel.textInView(forbidden)) {
-      throw new Error(`"${forbidden}" is inside the local-data frame.`);
-    }
+}
+
+async function prepareTracking(panel: PanelDriver): Promise<void> {
+  await panel.clickNamed('Suivi');
+  await panel.waitForText('À relancer (1)');
+  await panel.clickSelector('section[aria-label="À relancer"] button');
+  await panel.waitForText('Prochaine action :');
+  await panel.clickSelector('[data-testid="page-applications"] details summary');
+  await settle(panel);
+  await panel.alignToScrollTop('section[aria-label="À relancer"]');
+  await panel.requireFieldInView('Prochaine action');
+  const valid = await panel.evaluate(`() => {
+    const field = document.querySelector('input[aria-label="Prochaine action"]');
+    const card = field?.closest('.section-card');
+    return field?.value && card.innerText.includes('ENVOYÉE') &&
+      card.querySelector('h3').innerText === 'Développeur Frontend Senior React' &&
+      ['Entretien', 'Offre', 'Refusée', 'Archivée'].every(label => card.innerText.includes(label));
+  }`);
+  if (!valid) throw new Error('Missing sent application or scheduled follow-up.');
+}
+
+async function captureTrackingSections(panel: PanelDriver): Promise<void> {
+  // Capture the two contiguous regions directly from the tall viewport.
+  // Leave the unrelated tools between the dossier and the pipeline out of the PNGs.
+  await panel.viewport(PANEL_TARGET_WIDTH, 4200, DEVICE_SCALE);
+  await panel.resetScroll();
+  await settle(panel);
+  const sections = await panel.evaluate<Record<string, { y: number; height: number }>>(`() => {
+    const root = document.querySelector('[data-testid="page-applications"]');
+    const due = root.querySelector('section[aria-label="À relancer"]');
+    const dossier = root.querySelector('[aria-label="Historique des décisions"]').closest('.section-card');
+    const kanban = root.querySelector('[data-testid="application-kanban"]');
+    const range = (first,last) => {
+      const y = Math.floor(first.getBoundingClientRect().top) - 8;
+      const bottom = Math.ceil(last.getBoundingClientRect().bottom) + 8;
+      if (y < 0 || bottom > innerHeight || bottom-y < 750 || bottom-y > 880)
+        throw new Error('Unexpected tracking layout: '+y+'..'+bottom);
+      return {y,height:bottom-y};
+    };
+    return {dossier:range(due,dossier),avancement:range(kanban.closest('details'),kanban)};
+  }`);
+  for (const [name, clip] of Object.entries(sections)) {
+    await capturePanel(panel, '06-suivi-' + name, clip);
   }
 }
 
+async function verifyFeed(panel: PanelDriver, screen: ScreenSpec): Promise<void> {
+  const snapshot = await panel.evaluate<{
+    tab: string;
+    count: string;
+    filters: string;
+    search: string;
+    selected: boolean;
+    rows: string[];
+    badges: boolean[];
+    why: string | null;
+    actions: string[];
+  }>(`() => {
+    const rows = [...document.querySelectorAll('button[role="option"]')];
+    return {
+      tab:document.querySelector('#feed-results')?.getAttribute('aria-labelledby'),
+      count:document.querySelector('#feed-tab-toReview').textContent.trim(),
+      filters:document.querySelector('#feed-filter-count')?.firstChild?.textContent.trim(),
+      search:document.querySelector('[data-testid="feed-toolbar"] input').value,
+      selected:rows.some(r=>r.getAttribute('aria-selected')==='true'),
+      rows:rows.map(r=>r.getAttribute('aria-label')),
+      badges:rows.slice(0,3).map(row=>{
+        const title = row.querySelector('[data-testid="mission-title"]');
+        const badge = title.nextElementSibling;
+        return title.scrollWidth<=title.clientWidth && badge?.textContent.trim()==='Nouveau' &&
+          badge.getBoundingClientRect().height>0 && badge.getBoundingClientRect().bottom<innerHeight;
+      }),
+      why:document.querySelector('[role="region"] h2')?.textContent.trim() ?? null,
+      actions:[...document.querySelectorAll('[data-why-control]')].map(e=>e.innerText)
+    };
+  }`);
+  const detail = screen.prepare === prepareDetail;
+  const expectedTab = screen.prepare === prepareAll ? 'feed-tab-all' : 'feed-tab-toReview';
+  const expectedRows = [
+    'Note A Dev React Senior Nouveau',
+    'Note A Expert Splunk Nouveau',
+    'Note B Lead Svelte / TypeScript Nouveau',
+  ];
+  if (
+    snapshot.count !== 'À examiner · 9' ||
+    snapshot.rows.length !== 9 ||
+    snapshot.filters !== '2' ||
+    snapshot.tab !== expectedTab ||
+    snapshot.search ||
+    snapshot.selected !== detail ||
+    !expectedRows.every((title, i) => snapshot.rows[i]?.startsWith(title) && snapshot.badges[i]) ||
+    (detail &&
+      (snapshot.why !== 'Pourquoi A ?' ||
+        !['Ouvrir sur Hiway', 'Suivre', 'Écarter'].every((label, i) =>
+          snapshot.actions[i]?.startsWith(label)
+        )))
+  ) {
+    throw new Error('Unexpected feed: ' + JSON.stringify(snapshot));
+  }
+}
+
+async function captureDigest(worker: Worker): Promise<void> {
+  const before = run('xwininfo', ['-root', '-tree']);
+  // Read back the product schedule before advancing this one alarm.
+  const scheduled = await worker.evaluate(async () => {
+    const alarm = await chrome.alarms.get('daily-digest');
+    if (!alarm) throw new Error('Daily digest is not scheduled.');
+    const time = new Date(alarm.scheduledTime);
+    if (time.getHours() !== 9 || time.getMinutes() !== 0)
+      throw new Error('Unexpected digest hour.');
+    await chrome.alarms.create('daily-digest', { when: Date.now() + 300 });
+    return time.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  });
+  const deadline = Date.now() + 10000;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    if (
+      !(await worker.evaluate(async () =>
+        Boolean((await chrome.notifications.getAll())['daily-digest'])
+      ))
+    )
+      continue;
+    // Wait for the Chrome popup animation to finish on the isolated X display.
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    const windows = run('xwininfo', ['-root', '-tree'])
+      .split('\n')
+      .filter((line) => !before.includes(line));
+    const bubble = windows
+      .map((line) => line.match(/\(has no name\).*? (360)x(\d+)\+\d+\+\d+\s+\+(\d+)\+(\d+)/))
+      .find((match) => match && Number(match[2]) >= 120 && Number(match[2]) <= 180);
+    if (!bubble) continue;
+    const [, w, h, x, y] = bubble;
+    const path = resolve(OUTPUT_DIR, 'notification.png');
+    run('ffmpeg', [
+      '-y',
+      '-loglevel',
+      'error',
+      '-f',
+      'x11grab',
+      '-draw_mouse',
+      '0',
+      '-video_size',
+      w + 'x' + h,
+      '-i',
+      (process.env.DISPLAY ?? ':2') + '+' + x + ',' + y,
+      '-frames:v',
+      '1',
+      path,
+    ]);
+    console.log(`Captured daily-digest at ${x},${y} (${w}×${h}), scheduled for ${scheduled}.`);
+    return;
+  }
+  throw new Error('Chrome digest popup unavailable. Run on a dedicated Xvfb display.');
+}
+
+async function capturePanel(
+  panel: PanelDriver,
+  id: string,
+  clip?: { y: number; height: number }
+): Promise<void> {
+  const path = resolve(PANEL_DIR, id + '.png');
+  await panel.screenshot(path, clip && { x: 0, width: PANEL_TARGET_WIDTH, ...clip, scale: 1 });
+  const { width, height } = pngSize(path);
+  if (
+    width !== PANEL_TARGET_WIDTH * DEVICE_SCALE ||
+    height !== (clip?.height ?? PANEL_CROP_HEIGHT) * DEVICE_SCALE
+  )
+    throw new Error(`Unexpected PNG size for ${id}: ${width}×${height}`);
+  console.log(`Captured ${id} at ${width}×${height}.`);
+}
+
 const ALL_SCREENS: ScreenSpec[] = [
-  { id: '01-feed', file: '01-feed.png', prepare: prepareFeed },
-  { id: '01b-feed-scrolled', file: '01b-feed-scrolled.png', prepare: prepareFeedScrolled },
-  { id: '02-mission-detail', file: '02-mission-detail.png', prepare: prepareDetail },
-  { id: '03-filters-settings', file: '03-filters-settings.png', prepare: prepareFilters },
-  { id: '03b-sources', file: '03b-sources.png', prepare: prepareSources },
-  { id: '04-alerts', file: '04-alerts.png', prepare: prepareAlerts },
-  { id: '05-local-privacy', file: '05-local-privacy.png', prepare: preparePrivacy },
-  { id: '05b-local-privacy', file: '05b-local-privacy.png', prepare: prepareLocalData },
+  { id: '01b-feed-scrolled', prepare: prepareFeed },
+  { id: '02-mission-detail', prepare: prepareDetail },
+  { id: '02b-toutes', prepare: prepareAll },
+  { id: '03-filters-settings', prepare: prepareFilters },
+  { id: '04-alerts', prepare: prepareAlerts },
+  { id: '05b-local-privacy', prepare: prepareLocalData },
+  { id: '06-suivi', prepare: prepareTracking },
 ];
 
 function screensToCapture(): ScreenSpec[] {
@@ -847,11 +773,8 @@ function screensToCapture(): ScreenSpec[] {
 }
 
 async function main(): Promise<void> {
-  if (!Number.isInteger(DEVICE_SCALE) || DEVICE_SCALE < 1) {
-    throw new Error(`STORE_SCREENSHOTS_DEVICE_SCALE must be an integer ≥ 1, got ${DEVICE_SCALE}.`);
-  }
-  if (DEVICE_SCALE !== 1 && !PANELS_ONLY) {
-    throw new Error('A device scale above 1 only captures panels (STORE_SCREENSHOTS_PANELS_ONLY=1).');
+  if (![1, 2].includes(DEVICE_SCALE)) {
+    throw new Error(`STORE_SCREENSHOTS_DEVICE_SCALE must be 1 or 2, got ${DEVICE_SCALE}.`);
   }
   const screens = screensToCapture();
   const committed = readCommittedVersion();
@@ -871,23 +794,35 @@ async function main(): Promise<void> {
   const builtVersion = assertBuiltVersion();
   console.log(`Built unpacked extension ${builtVersion} at ${DIST_PATH}.`);
 
-  const catalogue = loadDemoCatalogue();
-  console.log(
-    `Demo missions: ${catalogue.missions.map((mission) => `${mission.source}:${mission.title}`).join(' | ')}`
-  );
-  console.log(`Demo data audit: ${JSON.stringify(catalogue.audit, null, 2)}`);
+  for (const tracking of [false, true]) {
+    const batch = screens.filter((screen) => (screen.prepare === prepareTracking) === tracking);
+    if (batch.length) await captureBatch(batch, tracking);
+  }
+}
 
-  mkdirSync(OUTPUT_DIR, { recursive: true });
+async function captureBatch(screens: ScreenSpec[], tracking: boolean): Promise<void> {
+  const catalogue = loadDemoCatalogue();
+  const applications = tracking ? loadDemoApplications(catalogue.missions) : [];
+  const missions = tracking ? applications.map((a) => a.mission) : catalogue.missions;
   mkdirSync(PANEL_DIR, { recursive: true });
 
   const profileDir = mkdtempSync(resolve(tmpdir(), 'missionpulse-store-'));
-  const windowsBefore = new Set(chromeWindowIds());
+
   const hostRules = BLOCKED_HOSTS.map((host) => `MAP ${host} 127.0.0.1`).join(', ');
   const context = await chromium.launchPersistentContext(profileDir, {
     headless: false,
     viewport: null,
     colorScheme: 'light',
     locale: 'fr-FR',
+    timezoneId: 'Europe/Paris',
+    env: {
+      ...process.env,
+      HOME: profileDir,
+      LANG: 'fr_FR.UTF-8',
+      LC_ALL: 'fr_FR.UTF-8',
+      LANGUAGE: 'fr_FR:fr',
+      TZ: 'Europe/Paris',
+    },
     ignoreDefaultArgs: ['--enable-automation', '--disable-extensions'],
     args: [
       `--disable-extensions-except=${DIST_PATH}`,
@@ -899,7 +834,9 @@ async function main(): Promise<void> {
       '--disable-popup-blocking',
       '--hide-crash-restore-bubble',
       '--disable-infobars',
-      `--force-device-scale-factor=${DEVICE_SCALE}`,
+      '--lang=fr-FR',
+      '--accept-lang=fr-FR',
+      '--force-device-scale-factor=1',
       '--ozone-platform=x11',
       '--window-size=1280,800',
       '--window-position=0,0',
@@ -909,7 +846,6 @@ async function main(): Promise<void> {
   });
   await context.addInitScript('globalThis.__name = (target) => target;');
 
-  let windowId = '';
   let panel: PanelDriver | undefined;
   try {
     const seedPage = context.pages()[0] ?? (await context.newPage());
@@ -921,29 +857,28 @@ async function main(): Promise<void> {
     const extensionId = new URL(worker.url()).host;
     console.log(`Extension id ${extensionId}.`);
 
+    // Seed from a static extension resource. No feed can mark a mission seen here.
     const extensionPage = await context.newPage();
-    await extensionPage.goto(`chrome-extension://${extensionId}/src/sidepanel/index.html`);
-    await seedExtension(extensionPage, serializeMissions(catalogue.missions), catalogue.profile);
+    await extensionPage.goto(`chrome-extension://${extensionId}/static/icons/icon-128.png`);
+    await extensionPage.bringToFront();
+    await seedExtension(extensionPage, serializeMissions(missions), catalogue.profile);
+    const initialSeenIds = tracking ? undefined : missions.slice(3).map((m) => m.id);
+    if (tracking) await seedApplications(extensionPage, applications);
+    else if (initialSeenIds)
+      await extensionPage.evaluate(async (ids) => {
+        await chrome.runtime.sendMessage({ type: 'SAVE_SEEN_MISSIONS', payload: ids });
+      }, initialSeenIds);
 
-    panel = await openDockedPanel(extensionId, extensionPage);
+    panel = await openDockedPanel(extensionId, extensionPage, initialSeenIds);
 
-    const created = chromeWindowIds().filter((id) => !windowsBefore.has(id));
-    windowId = created[created.length - 1] ?? chromeWindowIds().at(-1) ?? '';
-    if (!windowId) {
-      throw new Error('Could not find the Chrome window.');
-    }
-    const frameWidth = WINDOW_WIDTH * DEVICE_SCALE;
-    const frameHeight = WINDOW_HEIGHT * DEVICE_SCALE;
-    const geometry = resizeWindow(windowId, frameWidth, frameHeight);
-    const panelWidth = await resizeSidePanel(panel, windowId);
-    console.log(`Side panel width ${panelWidth}px (target ~${PANEL_TARGET_WIDTH}).`);
-    resizeWindow(windowId, frameWidth, frameHeight);
-    if (DEVICE_SCALE !== 1) {
-      const innerHeight = await panel.evaluate<number>(`async () => window.innerHeight`);
-      console.log(`Panel CSS height ${innerHeight} (target ${PANEL_CROP_HEIGHT}).`);
-    }
-    run('xdotool', ['mousemove', '--sync', '1910', '1190']);
-
+    await panel.send('Emulation.setScrollbarsHidden', { hidden: true });
+    await panel.viewport(PANEL_TARGET_WIDTH, PANEL_CROP_HEIGHT, DEVICE_SCALE);
+    await settle(panel);
+    const locale = await panel.evaluate<string>(
+      `()=>new Intl.DateTimeFormat().format(new Date(2026,11,17))`
+    );
+    if (locale !== '17/12/2026') throw new Error('Unexpected panel date format: ' + locale);
+    run('xdotool', ['mousemove', '10', '10']);
     const dark = await panel.isDark();
     const pixelRatio = await panel.devicePixelRatio();
     if (dark || pixelRatio !== DEVICE_SCALE) {
@@ -953,88 +888,24 @@ async function main(): Promise<void> {
     }
 
     for (const screen of screens) {
+      const feed = [prepareFeed, prepareDetail, prepareAll].includes(screen.prepare);
+      if (!feed) await panel.send('Page.setFontSizes', { fontSizes: { standard: 16 } });
       await screen.prepare(panel);
       await settle(panel);
-      if (screen.id === '02-mission-detail') {
-        const drawerOpen = await panel.evaluate<boolean>(
-          `() => Boolean(document.querySelector('[aria-label="Investigation mission"]'))`
-        );
-        if (!drawerOpen) {
-          await panel.clickNamed('Analyser');
-          await panel.waitForText('Investigation');
-        }
+      if (feed) await verifyFeed(panel, screen);
+      const clip = screen.prepare === prepareLocalData ? { y: 0, height: 550 } : undefined;
+      await capturePanel(panel, screen.id, clip);
+      if (!PANELS_ONLY && screen.prepare === prepareFeed) {
+        await captureDigest(worker);
+        await verifyFeed(panel, screen);
       }
-      const overlay = await panel.evaluate<boolean>(
-        `() => Boolean(document.querySelector('[data-store-exemple], .score-flow__example-badge'))`
-      );
-      if (overlay) {
-        throw new Error(`${screen.id} contains a capture overlay inside the panel.`);
-      }
-      if (screen.id === '02-mission-detail') {
-        await panel.pause();
-      }
-      const panelPath = resolve(PANEL_DIR, screen.file);
-      const windowPath = resolve(OUTPUT_DIR, screen.file);
-      try {
-        await panel.screenshot(panelPath);
-        if (!PANELS_ONLY) {
-          const freshGeometry = windowGeometry(windowId);
-          if (freshGeometry.width !== WINDOW_WIDTH || freshGeometry.height !== WINDOW_HEIGHT) {
-            resizeWindow(windowId, WINDOW_WIDTH, WINDOW_HEIGHT);
-          }
-          captureWindow(windowGeometry(windowId), windowPath);
-        }
-      } finally {
-        if (screen.id === '02-mission-detail') {
-          await panel.resume();
-        }
-      }
-      const expectedWidth = PANEL_TARGET_WIDTH * DEVICE_SCALE;
-      const expectedHeight = PANEL_CROP_HEIGHT * DEVICE_SCALE;
-      let panelSize = pngSize(panelPath);
-      const extraHeight = panelSize.height - expectedHeight;
-      if (
-        DEVICE_SCALE !== 1 &&
-        panelSize.width === expectedWidth &&
-        extraHeight > 0 &&
-        extraHeight <= 24
-      ) {
-        console.log(
-          `${screen.id} panel is ${panelSize.width}x${panelSize.height}; cropping the extra ${extraHeight}px from the bottom so the 1× coordinates stay top-aligned.`
-        );
-        cropPngTop(panelPath, expectedWidth, expectedHeight);
-        panelSize = pngSize(panelPath);
-      }
-      if (panelSize.width !== expectedWidth || panelSize.height !== expectedHeight) {
-        throw new Error(
-          `${screen.id} panel crop is ${panelSize.width}x${panelSize.height}, expected ${expectedWidth}x${expectedHeight}.`
-        );
-      }
-      console.log(`Captured ${screen.id}: window ${windowPath}, panel ${panelPath}.`);
+      if (tracking) await captureTrackingSections(panel);
     }
-
-    console.log(`Profile discarded after capture: ${profileDir}`);
   } finally {
     panel?.close();
     await context.close().catch(() => undefined);
     rmSync(profileDir, { recursive: true, force: true });
   }
-
-  const report = screens.map((screen) => {
-    const panelPath = resolve(PANEL_DIR, screen.file);
-    const panel = { path: panelPath, ...pngSize(panelPath) };
-    if (PANELS_ONLY) {
-      return { id: screen.id, version: builtVersion, panel };
-    }
-    const windowPath = resolve(OUTPUT_DIR, screen.file);
-    return {
-      id: screen.id,
-      version: builtVersion,
-      window: { path: windowPath, ...pngSize(windowPath) },
-      panel,
-    };
-  });
-  console.log(JSON.stringify(report, null, 2));
 }
 
 main().catch((error: unknown) => {

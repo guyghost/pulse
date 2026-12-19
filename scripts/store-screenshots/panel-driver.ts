@@ -113,14 +113,14 @@ export class PanelDriver {
   }
 
   async evaluate<T>(source: string, arg?: unknown): Promise<T> {
-    const body = source.trim().startsWith('async ') ? source.trim().slice('async '.length) : source;
+    const body = source.trim();
     const expression = arg === undefined ? `(${body})()` : `(${body})(${JSON.stringify(arg)})`;
     const result = await this.send<{
       result?: { value?: T };
       exceptionDetails?: { text?: string; exception?: { description?: string } };
     }>('Runtime.evaluate', {
       expression,
-      awaitPromise: body.includes('await '),
+      awaitPromise: true,
       returnByValue: true,
     });
     if (result.exceptionDetails) {
@@ -313,9 +313,9 @@ export class PanelDriver {
     }`);
   }
 
-  async alignToScrollTop(selector: string): Promise<void> {
+  async alignToScrollTop(selector: string, inset = 0): Promise<void> {
     const aligned = await this.evaluate<boolean>(
-      `async (target) => {
+      `({target,inset}) => {
         const element = document.querySelector(target);
         if (!element) {
           return false;
@@ -325,190 +325,27 @@ export class PanelDriver {
           const style = getComputedStyle(scroller);
           if (/(auto|scroll)/.test(style.overflowY) && scroller.scrollHeight > scroller.clientHeight) {
             const top = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
-            scroller.scrollTop = top;
+            scroller.scrollTop = top - inset;
             return true;
           }
           scroller = scroller.parentElement;
         }
         return false;
       }`,
-      selector
+      { target: selector, inset }
     );
     if (!aligned) {
       throw new Error(`Could not align ${selector} to the top of its scroll container.`);
     }
   }
 
-  async pause(): Promise<void> {
-    await this.send('Debugger.enable');
-    await this.send('Debugger.pause');
-  }
-
-  async resume(): Promise<void> {
-    await this.send('Debugger.resume').catch(() => undefined);
-    await this.send('Debugger.disable').catch(() => undefined);
-  }
-
-  async scrollFeedToPlatforms(minPlatforms: number): Promise<string[]> {
-    const result = await this.evaluate<{
-      ok: boolean;
-      platforms: string[];
-      attempts: string;
-    }>(
-      `(minimum) => {
-        const platformIds = ['free-work', 'lehibou', 'hiway', 'cherry-pick'];
-        const cards = [...document.querySelectorAll('[aria-label^="Mission "]')];
-        const first = cards[0];
-        if (!first) {
-          return { ok: false, platforms: [], attempts: 'no cards' };
-        }
-        let scroller = first.parentElement;
-        while (scroller) {
-          const style = getComputedStyle(scroller);
-          if (/(auto|scroll)/.test(style.overflowY) && scroller.scrollHeight > scroller.clientHeight + 8) {
-            break;
-          }
-          scroller = scroller.parentElement;
-        }
-        if (!scroller) {
-          return { ok: false, platforms: [], attempts: 'no scroller' };
-        }
-        const contentTop = () => {
-          const style = getComputedStyle(scroller);
-          return scroller.getBoundingClientRect().top + (parseFloat(style.paddingTop) || 0);
-        };
-        const visibleBottom = () => {
-          const scrollerRect = scroller.getBoundingClientRect();
-          let cover = Math.min(scrollerRect.bottom, window.innerHeight);
-          for (const element of document.querySelectorAll('nav, form, [role="search"]')) {
-            if (!(element instanceof HTMLElement)) {
-              continue;
-            }
-            const style = getComputedStyle(element);
-            if (style.position !== 'sticky' && style.position !== 'fixed') {
-              continue;
-            }
-            const rect = element.getBoundingClientRect();
-            if (rect.height <= 0 || rect.top >= cover || rect.bottom < scrollerRect.top) {
-              continue;
-            }
-            if (rect.top > scrollerRect.top + 40) {
-              cover = Math.min(cover, rect.top);
-            }
-          }
-          return cover;
-        };
-        const badgeNodes = () => {
-          const nodes = [];
-          for (const node of document.querySelectorAll('span, p')) {
-            if (node.childElementCount > 2) {
-              continue;
-            }
-            const text = (node.textContent ?? '').trim();
-            if (!platformIds.includes(text)) {
-              continue;
-            }
-            nodes.push({ text, rect: node.getBoundingClientRect() });
-          }
-          return nodes;
-        };
-        const readablePlatforms = () => {
-          const top = contentTop();
-          const bottom = visibleBottom();
-          const seen = [];
-          for (const badge of badgeNodes()) {
-            const rect = badge.rect;
-            if (rect.width <= 0 || rect.height <= 0) {
-              continue;
-            }
-            const visible = Math.min(rect.bottom, bottom) - Math.max(rect.top, top);
-            if (visible >= Math.min(rect.height, 8) && rect.top < bottom - 4 && rect.bottom > top + 4) {
-              if (!seen.includes(badge.text)) {
-                seen.push(badge.text);
-              }
-            }
-          }
-          return seen;
-        };
-        const cardCut = () => {
-          const top = contentTop();
-          for (const card of document.querySelectorAll('[aria-label^="Mission "]')) {
-            const rect = card.getBoundingClientRect();
-            if (rect.height <= 0) {
-              continue;
-            }
-            if (rect.top < top - 1 && rect.bottom > top + 1) {
-              return true;
-            }
-          }
-          return false;
-        };
-        const describe = () => {
-          const top = contentTop();
-          const bottom = visibleBottom();
-          const bits = ['h=' + Math.round(bottom - top)];
-          for (const badge of badgeNodes()) {
-            const rect = badge.rect;
-            const visible = Math.min(rect.bottom, bottom) - Math.max(rect.top, top);
-            bits.push(
-              badge.text +
-                '@' +
-                Math.round(rect.top - top) +
-                ' vis=' +
-                Math.round(visible) +
-                '/' +
-                Math.round(rect.height)
-            );
-          }
-          return bits.join(' ');
-        };
-        const attempts = [];
-        let best = null;
-        for (const card of cards) {
-          const nextTop =
-            card.getBoundingClientRect().top -
-            scroller.getBoundingClientRect().top +
-            scroller.scrollTop;
-          scroller.scrollTop = nextTop;
-          const gap = card.getBoundingClientRect().top - contentTop();
-          const platforms = readablePlatforms();
-          const cut = cardCut();
-          attempts.push(
-            platforms.join(',') + ' gap=' + gap.toFixed(1) + ' cut=' + cut + ' ' + describe()
-          );
-          const clean = Math.abs(gap) <= 2 && !cut;
-          if (!clean) {
-            continue;
-          }
-          if (!best || platforms.length > best.platforms.length) {
-            best = { platforms: platforms.slice(), scrollTop: scroller.scrollTop };
-          }
-          if (platforms.length >= minimum) {
-            return { ok: true, platforms, attempts: attempts.join(' | ') };
-          }
-        }
-        if (best) {
-          scroller.scrollTop = best.scrollTop;
-          return {
-            ok: false,
-            platforms: best.platforms,
-            attempts: attempts.join(' | '),
-          };
-        }
-        return { ok: false, platforms: readablePlatforms(), attempts: attempts.join(' | ') };
-      }`,
-      minPlatforms
-    );
-    console.log(`Feed scroll attempts: ${result.attempts}`);
-    if (!result.ok && result.platforms.length < minPlatforms) {
-      console.log(
-        `Feed viewport shows ${result.platforms.length} platform badge(s) at a clean card edge (${result.platforms.join(', ') || 'none'}). A third badge stays below the fold: the shipped cards are taller than the feed scroller.`
-      );
-    }
-    if (result.platforms.length === 0) {
-      throw new Error(`Could not settle the feed on a card edge. Attempts: ${result.attempts}`);
-    }
-    return result.platforms;
+  async viewport(width: number, height: number, deviceScaleFactor: number): Promise<void> {
+    await this.send('Emulation.setDeviceMetricsOverride', {
+      width,
+      height,
+      deviceScaleFactor,
+      mobile: false,
+    });
   }
 
   async innerWidth(): Promise<number> {
@@ -525,10 +362,14 @@ export class PanelDriver {
     return this.evaluate<number>(`async () => window.devicePixelRatio`);
   }
 
-  async screenshot(path: string): Promise<void> {
+  async screenshot(
+    path: string,
+    clip?: { x: number; y: number; width: number; height: number; scale: number }
+  ): Promise<void> {
     const shot = await this.send<{ data?: string }>('Page.captureScreenshot', {
       format: 'png',
-      captureBeyondViewport: false,
+      captureBeyondViewport: true,
+      clip,
     });
     if (!shot.data) {
       throw new Error('Side panel screenshot returned no PNG data.');
@@ -600,13 +441,6 @@ export async function attachSidePanel(port: number, extensionId: string): Promis
     await driver.send('Runtime.enable');
     await driver.send('Runtime.runIfWaitingForDebugger');
     await driver.send('Page.enable');
-    const probe = await driver.send<{ result?: { value?: unknown } }>('Runtime.evaluate', {
-      expression: 'document.readyState',
-      returnByValue: true,
-    });
-    if (probe.result?.value !== 'complete') {
-      throw new Error(`Side panel readyState is ${String(probe.result?.value)}.`);
-    }
     await driver.waitForText('Navigation principale');
     return driver;
   } catch (error) {
