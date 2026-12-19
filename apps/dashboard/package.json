@@ -17,20 +17,20 @@
     "@pulse/domain": "workspace:*",
     "@pulse/ui": "workspace:*",
     "@supabase/ssr": "^0.12.5",
-    "@supabase/supabase-js": "^2.120.0",
+    "@supabase/supabase-js": "^2.120.1",
     "@vercel/microfrontends": "^2.4.2",
-    "svelte": "^5.60.2"
+    "svelte": "^5.61.1"
   },
   "devDependencies": {
     "@playwright/test": "1.61.1",
     "@pulse/tsconfig": "workspace:*",
     "@sveltejs/adapter-vercel": "^7.0.5",
-    "@sveltejs/kit": "3.5.2",
+    "@sveltejs/kit": "3.5.3",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@tailwindcss/vite": "^4.3.5",
-    "svelte-check": "^4.7.9",
+    "svelte-check": "^4.8.1",
     "typescript": "~6.0.3",
-    "vite": "^8.4.2",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2"
   },
   "imports": {
