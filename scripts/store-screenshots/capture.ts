@@ -448,10 +448,14 @@ async function openDockedPanel(
   await panel.send('Page.navigate', { url: 'about:blank' });
   const deadline = Date.now() + 5_000;
   while (Date.now() < deadline) {
-    const unloaded = await panel.evaluate<boolean>(
-      `() => location.href === 'about:blank' && document.readyState === 'complete'`
-    );
-    if (unloaded) break;
+    try {
+      const unloaded = await panel.evaluate<boolean>(
+        `() => location.href === 'about:blank' && document.readyState === 'complete'`
+      );
+      if (unloaded) break;
+    } catch {
+      // Execution context is destroyed while navigating to about:blank; retry.
+    }
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   await new Promise((resolve) => setTimeout(resolve, 150));
