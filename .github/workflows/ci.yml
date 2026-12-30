@@ -31,6 +31,8 @@ jobs:
       - id: checkout
         name: Checkout exact source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
 
       - id: setup-pnpm
         name: Install pinned pnpm launcher
@@ -67,6 +69,24 @@ jobs:
         name: Install exact committed dependencies
         run: pnpm install --frozen-lockfile
 
+      - id: commit-subjects
+        name: Check Conventional Commit subjects (commits and PR title)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          PUSH_SHA: ${{ github.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            node scripts/check-commit-msg.mjs --range "$PR_BASE_SHA..$PR_HEAD_SHA" --pr-title "$PR_TITLE"
+          elif [ "$EVENT_NAME" = "push" ]; then
+            node scripts/check-commit-msg.mjs --range "$PUSH_BEFORE_SHA..$PUSH_SHA"
+          else
+            node scripts/check-commit-msg.mjs --range "$PUSH_SHA~1..$PUSH_SHA"
+          fi
+
       - id: install-browser
         name: Install Chromium
         run: pnpm --filter @pulse/extension exec playwright install --with-deps chromium
@@ -94,6 +114,10 @@ jobs:
       - id: manifest
         name: Verify the built extension manifest
         run: pnpm --filter @pulse/extension verify-manifest dist/manifest.json --post-build
+
+      - id: bundle-budget
+        name: Check the extension bundle weight budget
+        run: pnpm check:bundle-budget
 
   landing-eve:
     name: Landing and Eve (Node 24)

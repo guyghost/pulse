@@ -20,3 +20,5 @@ L'architecture (core pur, shell pour les I/O, runes Svelte uniquement, side pane
 - **Langues** : code, commentaires et commits en anglais ; documentation `.md` vivante en français ; copy UI en français. Les archives (plans datés, rapports) gardent leur langue d'origine.
 - **Tests** : la logique pure se teste avec des données pures, sans mocks.
 - **Git** : branche courte depuis `main`, PR obligatoire, Conventional Commits avec scope (`feat(connector): …`).
+- **Atterrissage** : `pnpm land:main` (rebase sur `origin/main`, `pnpm ci:check`, push fast-forward ; `--dry-run` sans push).
+- **Poids** : `pnpm check:bundle-budget` bloque `apps/extension/dist` au-dessus de 1,90 Mio (cible 1,60 Mio) ; il fait partie de `pnpm ci:check`.
