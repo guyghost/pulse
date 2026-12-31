@@ -2882,20 +2882,25 @@ describe('background auto-scan notifications', () => {
   it('routes TJM analysis through the service worker shell', async () => {
     expect(messageListener).toBeTypeOf('function');
     const response = vi.fn();
+    // Dates relative to the clock: the 90-day TJM retention drops fixed past dates.
+    const dayMs = 86_400_000;
+    const observedAt = new Date(Date.now() - 2 * dayMs);
+    observedAt.setUTCHours(10, 0, 0, 0);
+    const recordDate = new Date(Date.now() - dayMs).toISOString().slice(0, 10);
     getMissions.mockResolvedValueOnce([
       makeMission({
         stack: ['Svelte', 'TypeScript'],
         location: 'Lyon',
         remote: 'full',
         seniority: 'senior',
-        scrapedAt: new Date('2026-09-29T10:00:00Z'),
+        scrapedAt: observedAt,
       }),
     ]);
     loadTJMHistory.mockResolvedValueOnce({
       records: [
         {
           stack: 'svelte',
-          date: '2026-09-30',
+          date: recordDate,
           min: 700,
           max: 800,
           average: 750,
@@ -2905,7 +2910,7 @@ describe('background auto-scan notifications', () => {
         },
         {
           stack: 'react',
-          date: '2026-09-30',
+          date: recordDate,
           min: 500,
           max: 600,
           average: 550,
@@ -2942,7 +2947,7 @@ describe('background auto-scan notifications', () => {
           priced: 1,
           withoutTjm: 0,
           range: { min: 700, max: 700, median: 700 },
-          lastUpdated: '2026-09-29T10:00:00.000Z',
+          lastUpdated: observedAt.toISOString(),
           legacy: expect.objectContaining({ recordCount: 2 }),
         }),
       },
