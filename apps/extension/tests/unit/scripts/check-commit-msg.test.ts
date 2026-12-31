@@ -111,6 +111,14 @@ describe('check-commit-msg --range (CI)', () => {
       { cwd: dir, encoding: 'utf8' }
     );
     expect(goodTitle.status).toBe(0);
+
+    const generatedPrefixTitle = spawnSync(
+      process.execPath,
+      [SCRIPT, '--range', `${base}..HEAD`, '--pr-title', 'Revert the feed filter (#501)'],
+      { cwd: dir, encoding: 'utf8' }
+    );
+    expect(generatedPrefixTitle.status).toBe(1);
+    expect(generatedPrefixTitle.stderr).toContain('Invalid pull request title');
   });
 
   it('ignore les commits de merge', () => {

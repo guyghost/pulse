@@ -42,6 +42,15 @@ export function isConventionalSubject(subject) {
   return GENERATED_BY_GIT.test(trimmed) || SUBJECT.test(trimmed);
 }
 
+/**
+ * A pull request title becomes the squash subject on main, so it must match the
+ * Conventional Commits rule strictly: the git-generated prefixes (Merge, Revert,
+ * squash! ...) tolerated for commit subjects are rejected here.
+ */
+export function isConventionalPullRequestTitle(title) {
+  return SUBJECT.test(title.trim());
+}
+
 function reportInvalid(subject, label) {
   console.error(`[commit-msg] Invalid ${label}: "${subject}"`);
   console.error('[commit-msg] Expected Conventional Commits: <type>(<scope>)?: <description>');
@@ -113,7 +122,7 @@ function runRange(range, prTitle) {
     if (!prTitle.trim()) {
       console.error('[commit-msg] FAIL: empty pull request title.');
       failures.push('pr-title');
-    } else if (!isConventionalSubject(prTitle)) {
+    } else if (!isConventionalPullRequestTitle(prTitle)) {
       reportInvalid(prTitle.trim(), 'pull request title');
       failures.push('pr-title');
     }

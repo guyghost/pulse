@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 /**
- * Budget de poids de l'extension (contrat `pulse-perf-design-v1`,
- * voir docs/metrique-perf-design.md).
+ * Extension weight budget (contract `pulse-perf-design-v1`,
+ * see docs/metrique-perf-design.md).
  *
- * Mesure la taille sur disque, en octets, de tous les fichiers émis par le
- * build de production de l'extension dans apps/extension/dist, hors
- * sourcemaps `*.map`. Échoue (exit 1) si le total dépasse le plafond dur
- * ou si le dossier dist est absent ou vide : une gate ne doit jamais
- * passer par accident.
+ * Measures the on-disk size, in bytes, of every file emitted by the
+ * extension production build in apps/extension/dist, excluding `*.map`
+ * sourcemaps. Fails (exit 1) when the total exceeds the hard limit or
+ * when the dist directory is missing or empty: a gate must never pass
+ * by accident.
  *
- * Usage (depuis la racine du dépôt, après `pnpm build`) :
+ * Usage (from the repository root, after `pnpm build`):
  *   pnpm check:bundle-budget
- *   node scripts/check-extension-bundle-budget.mjs [dossier-dist]
+ *   node scripts/check-extension-bundle-budget.mjs [dist-dir]
  */
 
 import { readdirSync, statSync } from 'node:fs';

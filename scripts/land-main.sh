@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# land-main.sh — file d'atterrissage locale sérialisée vers origin/main.
+# land-main.sh - serialized local landing queue onto origin/main.
 #
-# Séquence : working tree propre → git fetch origin main → git rebase origin/main
-# → pnpm ci:check (inclut check:bundle-budget) → git push origin HEAD:main.
-# Le push est strictement fast-forward : jamais de --force, jamais de --no-verify.
+# Sequence: clean working tree -> git fetch origin main -> git rebase origin/main
+# -> pnpm ci:check (includes check:bundle-budget) -> git push origin HEAD:main.
+# The push is strictly fast-forward: never --force, never --no-verify.
 #
-# Usage : pnpm land:main [--dry-run]
-#   --dry-run  exécute toutes les étapes sauf le push final.
+# Usage: pnpm land:main [--dry-run]
+#   --dry-run  run every step except the final push.
 #
-# Un verrou (flock) sérialise les atterrissages concurrents depuis le même dépôt.
+# A lock serializes concurrent landings from the same repository: flock when
+# available, otherwise an atomic mkdir lock directory.
 
 set -euo pipefail
 
@@ -36,10 +37,28 @@ fail() {
 ROOT="$(git rev-parse --show-toplevel)" || fail "pas dans un dépôt git."
 cd "$ROOT"
 
+LOCK_DIR="$(git rev-parse --git-common-dir)/land-main.lock.d"
 if command -v flock >/dev/null 2>&1; then
   LOCK_FILE="$(git rev-parse --git-common-dir)/land-main.lock"
   exec 9>"$LOCK_FILE"
   flock -w 1800 9 || fail "un autre atterrissage est en cours (verrou $LOCK_FILE)."
+else
+  waited=0
+  until mkdir "$LOCK_DIR" 2>/dev/null; do
+    # Drop a lock left behind by a dead process.
+    owner="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
+    if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then
+      rm -rf "$LOCK_DIR"
+      continue
+    fi
+    if [ "$waited" -ge 1800 ]; then
+      fail "un autre atterrissage est en cours (verrou $LOCK_DIR)."
+    fi
+    sleep 2
+    waited=$((waited + 2))
+  done
+  echo $$ >"$LOCK_DIR/pid"
+  trap 'rm -rf "$LOCK_DIR"' EXIT
 fi
 
 if [ -n "$(git status --porcelain --untracked-files=all)" ]; then

@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # "edited" reruns the Conventional Commits gate when the PR title changes.
+    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
 
 permissions:
